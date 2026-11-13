@@ -850,22 +850,23 @@ class Pipeline:
                             notes=notes + [appendix.NOTE_SELECT_ERROR])}
                         return
                     ran_select = True
-            if cached_hit or ran_select:
-                # deterministic, context-aware guards run on every judged or
-                # cached path (not on auto-pick — unchanged 2026-10-20
-                # semantics); a WRONG-verdict twin is not attachable, so a
-                # human-disliked guideline is never rescued back in
-                picks, guarded = self._title_guard(disease, attachable, picks)
-                if guarded and self.audit:
-                    self.audit.log("select_title_guard", disease=disease,
-                                   session_id=session_id, code_version=guarded,
-                                   picks=picks)
-                picks, completed = self._audience_complete(
-                    question, raw_answer, attachable, picks)
-                if completed and self.audit:
-                    self.audit.log("select_audience_complete",
-                                   disease=disease, session_id=session_id,
-                                   added=completed, picks=picks)
+            # deterministic, context-aware guards run on every path —
+            # judged, cached AND auto-pick (owner review 2026-11-13: the
+            # 2026-10-20 auto-skip predates the audience guard; unclear
+            # audience attaches BOTH versions of a pair even when auto-pick
+            # fired); a WRONG-verdict twin is not attachable, so a
+            # human-disliked guideline is never rescued back in
+            picks, guarded = self._title_guard(disease, attachable, picks)
+            if guarded and self.audit:
+                self.audit.log("select_title_guard", disease=disease,
+                               session_id=session_id, code_version=guarded,
+                               picks=picks)
+            picks, completed = self._audience_complete(
+                question, raw_answer, attachable, picks)
+            if completed and self.audit:
+                self.audit.log("select_audience_complete",
+                               disease=disease, session_id=session_id,
+                               added=completed, picks=picks)
             if self.audit:
                 self.audit.log("picks", disease=disease, session_id=session_id,
                                picks=picks, auto=auto)
@@ -874,14 +875,26 @@ class Pipeline:
                 # union post-guards is right, the rest wrong; a looped group
                 # contributes nothing (a degenerate judgment must not freeze
                 # — those pairs stay unknown and are re-judged next turn);
-                # SelectCache itself never overwrites a human revision
+                # SelectCache itself never overwrites a human revision.
+                # Auto-pick settles ONLY what it picked (owner review
+                # 2026-11-13): the score-based pick is right, but
+                # candidates the labeler never judged stay unknown —
+                # freezing them wrong poisoned the «из кэша» re-judge
+                # promise (a forgotten twin auto-froze wrong on the next
+                # turn's unrelated auto-pick)
                 looped = set(looped_ids)
                 looped_ids.clear()
                 picked = set(picks)
-                cache.put_machine(disease, bucket, {
-                    c["code_version"]:
-                        "right" if c["code_version"] in picked else "wrong"
-                    for c in cards if c["code_version"] not in looped})
+                if auto:
+                    cache.put_machine(disease, bucket, {
+                        c["code_version"]: "right"
+                        for c in cards if c["code_version"] in picked
+                        and c["code_version"] not in looped})
+                else:
+                    cache.put_machine(disease, bucket, {
+                        c["code_version"]:
+                            "right" if c["code_version"] in picked else "wrong"
+                        for c in cards if c["code_version"] not in looped})
 
             resolved = (appendix.resolve_picks(picks, self.docs, self.clinrec_dir)
                         if self.docs else [])

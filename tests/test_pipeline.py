@@ -241,6 +241,88 @@ class TestAutoPick(unittest.TestCase):
         self.assertFalse(res.by_disease[0]["auto_pick"])
 
 
+class TestAutoPickCacheFreeze(unittest.TestCase):
+    """Owner review 2026-11-13: an auto-picked turn settles only what it
+    picked — candidates the labeler never judged stay unknown (freezing
+    them wrong poisoned the «из кэша» re-judge promise) — and the audience
+    guard completes a half-picked pair even on the auto path."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        from medassistant.select_cache import SelectCache
+        self.cache = SelectCache(Path(self.tmp.name) / "select_cache.yaml",
+                                 "sha-1")
+
+    def _pipe(self, cards, **kw):
+        return pipe_with_real_docs(self.tmp.name, cards,
+                                   select_cache=self.cache, **kw)
+
+    def test_auto_pick_freezes_only_the_pick(self):
+        cards = [{"code_version": "2_1", "name": "ХСН", "score": 0.95},
+                 {"code_version": "1_1", "name": "Грипп", "score": 0.60}]
+        selected = []
+        pipe = self._pipe(
+            cards, select_fn=lambda q, a, d, c: selected.append(d) or ["2_1"])
+        res = pipe.run_appendix(Q, A, session_id="s1", diseases=["ХСН"])
+        self.assertTrue(res.by_disease[0]["auto_pick"])
+        self.assertEqual(selected, [], "labeler 2 must not run")
+        self.assertEqual(self.cache.get("ХСН", "none", "2_1"),
+                         {"verdict": "right"})
+        # the never-judged runner-up stays UNKNOWN for the next live select
+        self.assertIsNone(self.cache.get("ХСН", "none", "1_1"))
+
+    def test_select_path_still_freezes_wrong(self):
+        cards = [{"code_version": "2_1", "name": "ХСН", "score": 0.90},
+                 {"code_version": "1_1", "name": "Грипп", "score": 0.88}]
+        pipe = self._pipe(cards, select_fn=lambda q, a, d, c: ["2_1"])
+        res = pipe.run_appendix(Q, A, session_id="s1", diseases=["ХСН"])
+        self.assertFalse(res.by_disease[0]["auto_pick"])
+        self.assertEqual(self.cache.get("ХСН", "none", "2_1"),
+                         {"verdict": "right"})
+        self.assertEqual(self.cache.get("ХСН", "none", "1_1"),
+                         {"verdict": "wrong"})
+
+    def test_forgotten_pair_survives_unrelated_auto_pick(self):
+        # turn 1: both guidelines judged and frozen right
+        cards1 = [{"code_version": "2_1", "name": "ХСН", "score": 0.90},
+                  {"code_version": "1_1", "name": "Грипп", "score": 0.88}]
+        pipe = self._pipe(cards1,
+                          select_fn=lambda q, a, d, c: ["2_1", "1_1"])
+        pipe.run_appendix(Q, A, session_id="s1", diseases=["ХСН"])
+        # «из кэша»: the owner forgets Грипп — it must be re-judged, not
+        # silently frozen wrong by the next turn's auto-pick
+        self.assertTrue(self.cache.forget("ХСН", "none", "1_1"))
+        cards2 = [{"code_version": "5_1", "name": "Мигрень", "score": 0.95},
+                  {"code_version": "2_1", "name": "ХСН", "score": 0.90},
+                  {"code_version": "1_1", "name": "Грипп", "score": 0.60}]
+        selected = []
+        pipe = self._pipe(
+            cards2, select_fn=lambda q, a, d, c: selected.append(d) or [])
+        res = pipe.run_appendix(Q, A, session_id="s1", diseases=["ХСН"])
+        self.assertTrue(res.by_disease[0]["auto_pick"])
+        self.assertEqual(selected, [], "the forgotten pair needs no judge")
+        self.assertEqual(self.cache.get("ХСН", "none", "5_1"),
+                         {"verdict": "right"})
+        self.assertIsNone(self.cache.get("ХСН", "none", "1_1"))
+
+    def test_auto_pick_completes_audience_pair(self):
+        cards = [{"code_version": "162_3", "name": "ГБН", "score": 0.95,
+                  "age": "Взрослые"},
+                 {"code_version": "810_1", "name": "ГБН", "score": 0.60,
+                  "age": "Дети"}]
+        pipe = self._pipe(cards, select_fn=lambda q, a, d, c: ["810_1"])
+        res = pipe.run_appendix(Q, A, session_id="s1", diseases=["ГБН"])
+        self.assertTrue(res.by_disease[0]["auto_pick"])
+        picked = {p["code_version"] for p in res.by_disease[0]["picks"]}
+        self.assertEqual(picked, {"162_3", "810_1"},
+                         "unclear audience attaches BOTH versions")
+        self.assertEqual(self.cache.get("ГБН", "none", "162_3"),
+                         {"verdict": "right"})
+        self.assertEqual(self.cache.get("ГБН", "none", "810_1"),
+                         {"verdict": "right"})
+
+
 class TestTitleGuard(unittest.TestCase):
     """A unique verbatim title match survives labeler over-filtering."""
 
@@ -1809,7 +1891,9 @@ class TestSelectCacheWiring(unittest.TestCase):
             self.assertEqual(cache.get("ХСН", "none", "1_1"),
                              {"verdict": "wrong"})
 
-    def test_auto_pick_turn_writes_too(self):
+    def test_auto_pick_turn_writes_only_the_pick(self):
+        # owner review 2026-11-13: the auto turn settles the pick but never
+        # freezes the un-judged runner-up wrong («из кэша» re-judge promise)
         with tempfile.TemporaryDirectory() as tmp:
             cards = [{"code_version": "2_1", "name": "ХСН", "score": 0.90},
                      {"code_version": "1_1", "name": "Грипп", "score": 0.70}]
@@ -1824,8 +1908,7 @@ class TestSelectCacheWiring(unittest.TestCase):
             self.assertEqual(called, [])
             self.assertEqual(cache.get("ХСН", "none", "2_1"),
                              {"verdict": "right"})
-            self.assertEqual(cache.get("ХСН", "none", "1_1"),
-                             {"verdict": "wrong"})
+            self.assertIsNone(cache.get("ХСН", "none", "1_1"))
 
     def test_cache_disabled_is_byte_identical_path(self):
         # cache=None (SELECT_CACHE=0) must leave the classic flow intact:
