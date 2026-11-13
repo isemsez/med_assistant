@@ -491,6 +491,24 @@ class TestStop(Base):
         self.assertEqual(
             self.client.post("/api/sessions/999/stop").status_code, 404)
 
+    def test_stopped_turn_cleanup_spares_a_resent_turn(self):
+        # owner review 2026-11-13: the stopped turn owns ONLY its user row —
+        # cleanup is an exact-id delete, so an immediately re-sent turn
+        # survives even when the old stream thread unwinds late (e.g. from a
+        # transport-retry sleep, where the stop flag has no connection to
+        # drop and the finally runs seconds after the stop)
+        sid = self.client.post("/api/sessions", json={"title": ""}).json()["id"]
+        self.pipe.answer_mode = "endless"
+        r, _ = self._stop(sid)
+        self.assertEqual(r.json()["stopped"], 1)
+        # the doctor re-sends at once and the new turn completes
+        self.pipe.answer_mode = "events"
+        _, events = self.chat("Повторный вопрос про ХСН?", session_id=sid)
+        self.assertIn("done", [e for e, _ in events])
+        msgs = self.client.get(f"/api/sessions/{sid}/messages").json()
+        self.assertEqual([m["role"] for m in msgs], ["user", "assistant"])
+        self.assertEqual(msgs[0]["content"], "Повторный вопрос про ХСН?")
+
 
 class TestPdfTurn(Base):
     def test_event_order_kind_done_stage_appendix(self):

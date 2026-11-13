@@ -92,13 +92,16 @@ def _unregister_turn(app, sid, turn):
 @app.on_event("startup")
 def _wire():
     app.state.audit = audit_mod.Audit(config.AUDIT_LOG_PATH)
-    app.state.store = load_store()
-    app.state.turns = {}  # session_id -> [Turn] (in-flight answerer turns)
-    app.state.turns_lock = threading.Lock()
+    # backup BEFORE load_store (owner review 2026-11-13): load_store runs
+    # _migrate() in its constructor — backing up after it snapshots the
+    # already-migrated DB, so a bad migration had no same-boot fallback
     try:
         store_mod.backup()
     except Exception as e:  # a failed backup must never block the app
         app.state.audit.log("backup_failed", error=str(e))
+    app.state.store = load_store()
+    app.state.turns = {}  # session_id -> [Turn] (in-flight answerer turns)
+    app.state.turns_lock = threading.Lock()
     app.state.pipe = load_pipeline(audit=app.state.audit)
     # register-grounded МНН lookup (owner decision 2026-10-12): a missing
     # drugs.sqlite silently disables the feature
@@ -490,9 +493,14 @@ def chat(req: ChatRequest):
             if not turn.done and (stopped or turn.cancel.is_set()):
                 # the stopped turn's rows go now — even when the client already
                 # disconnected (finally still runs on GeneratorExit, and the
-                # dropped llama-server connection guarantees this thread woke up)
+                # dropped llama-server connection guarantees this thread woke
+                # up). Exact-id delete (owner review 2026-11-13): in the
+                # answerer phase the turn owns ONLY its user row, and this
+                # finally can run late (a transport-retry sleep wakes after
+                # the stop) — an id>= range delete here could eat a NEWER
+                # re-sent turn's rows
                 try:
-                    store.truncate_from(sid, mid_user)
+                    store.delete_message(sid, mid_user)
                 except Exception as e:
                     aud.log("stop_cleanup_failed", session_id=sid,
                             error=repr(e))

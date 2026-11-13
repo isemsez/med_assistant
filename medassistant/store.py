@@ -228,6 +228,24 @@ class Store:
             self.conn.commit()
             return cur.rowcount
 
+    def delete_message(self, session_id, message_id):
+        """Delete exactly one message (stop cleanup, owner review
+        2026-11-13): a stopped answerer turn owns ONLY its user row at
+        cleanup time — truncate_from's id>= range could eat a NEWER turn's
+        rows when the stopped stream thread unwinds late (a transport-retry
+        sleep wakes after the stop) and the doctor has already re-sent.
+        Returns True when the row belonged to the session."""
+        with self._lock:
+            cur = self.conn.execute(
+                "DELETE FROM messages WHERE id=? AND session_id=?",
+                (message_id, session_id))
+            if cur.rowcount:
+                self.conn.execute(
+                    "UPDATE sessions SET updated_at=? WHERE id=?",
+                    (utc_ts(), session_id))
+            self.conn.commit()
+            return bool(cur.rowcount)
+
     # -- convenience ------------------------------------------------------
 
     def new_session_titled(self, first_question):

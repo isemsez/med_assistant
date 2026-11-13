@@ -193,6 +193,23 @@ class TestStore(unittest.TestCase):
         self.assertIsNone(self.store.truncate_from(s1, 999))
         self.assertEqual(len(self.store.get_messages(s1)), 1)
 
+    def test_delete_message_removes_exactly_one_row(self):
+        # owner review 2026-11-13: stop cleanup is an exact-id delete — a
+        # late-unwinding stopped turn must never eat a newer turn's rows
+        sid = self.store.create_session()
+        m1 = self.store.add_message(sid, "user", "вопрос 1")
+        m2 = self.store.add_message(sid, "user", "вопрос 2 (re-send)")
+        self.assertTrue(self.store.delete_message(sid, m1))
+        msgs = self.store.get_messages(sid)
+        self.assertEqual([m["id"] for m in msgs], [m2])
+
+    def test_delete_message_rejects_foreign_row(self):
+        sid1 = self.store.create_session()
+        sid2 = self.store.create_session()
+        mid = self.store.add_message(sid1, "user", "чужой")
+        self.assertFalse(self.store.delete_message(sid2, mid))
+        self.assertEqual(len(self.store.get_messages(sid1)), 1)
+
     def test_truncate_all_leaves_empty_titled_session(self):
         sid = self.store.create_session("t")
         mid = self.store.add_message(sid, "user", "q")
