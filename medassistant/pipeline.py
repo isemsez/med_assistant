@@ -305,11 +305,18 @@ class Pipeline:
             return llm.chat(self.labeler, messages, max_tokens=max_tokens,
                             json_schema=schema)
         except llm.LLMError as e:
-            if "HTTP 4" not in str(e):
+            # server rejected the json_schema response format — one fallback
+            # attempt. Status-based (owner review 2026-11-13): only a 4xx
+            # REJECTION qualifies — the old substring "HTTP 4" also matched
+            # 429, re-classifying transport exhaustion as a format rejection
+            # and silently re-issuing an unconstrained call on an
+            # overloaded backend
+            if not (e.status is not None and 400 <= e.status < 500
+                    and e.status != 429):
                 raise
-            # server rejected the json_schema response format — one fallback attempt
             if self.audit:
-                self.audit.log("labeler_schema_fallback", error=str(e))
+                self.audit.log("labeler_schema_fallback", error=str(e),
+                               status=e.status)
             return llm.chat(self.labeler, messages, max_tokens=max_tokens,
                             json_mode=True)
 

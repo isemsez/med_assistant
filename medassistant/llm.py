@@ -108,7 +108,13 @@ def schema_to_grammar(schema, root="root"):
 
 
 class LLMError(RuntimeError):
-    pass
+    """`status` carries the HTTP status code when the error came from a
+    server response (None for transport/parse failures), so callers
+    classify without string-matching the message (owner review 2026-11-13)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class LLMLoopError(LLMError):
@@ -232,11 +238,13 @@ def chat(endpoint, messages, temperature=0.0, max_tokens=2048,
             r = httpx.post(url, content=body.encode("utf-8"),
                            headers=_headers(endpoint), timeout=timeout)
             if r.status_code in RETRYABLE_STATUS:
-                last = LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}")
+                last = LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}",
+                                status=r.status_code)
                 _sleep(i)
                 continue
             if r.status_code >= 400:
-                raise LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}")
+                raise LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}",
+                               status=r.status_code)
             data = r.json()
             try:
                 return data["choices"][0]["message"]["content"]
@@ -301,9 +309,18 @@ def chat_stream(endpoint, messages, temperature=0.0, max_tokens=2048,
                               headers=_headers(endpoint), timeout=timeout) as r:
                 if r.status_code in RETRYABLE_STATUS:
                     r.read()
-                    last = LLMError(f"HTTP {r.status_code} from {url}")
+                    last = LLMError(f"HTTP {r.status_code} from {url}",
+                                    status=r.status_code)
+                elif r.status_code >= 400:
+                    # fast-fail a non-retryable rejection like chat()/embed()
+                    # — raise_for_status used to land HTTPStatusError in the
+                    # generic httpx handler below, burning the whole retry
+                    # budget on a deterministic 4xx (owner review 2026-11-13)
+                    r.read()
+                    raise LLMError(
+                        f"HTTP {r.status_code} from {url}: {r.text[:300]}",
+                        status=r.status_code)
                 else:
-                    r.raise_for_status()
                     if cancel is not None:
                         cancel.attach(r.close)
                     try:
@@ -341,8 +358,10 @@ def chat_stream(endpoint, messages, temperature=0.0, max_tokens=2048,
         except LLMError as e:
             if cancel is not None and cancel.is_set():
                 raise LLMCancelled("cancelled by user") from e
-            if got_event or isinstance(e, LLMLoopError):
-                raise
+            if (got_event or isinstance(e, LLMLoopError)
+                    or (e.status is not None
+                        and e.status not in RETRYABLE_STATUS)):
+                raise  # a fatal rejection is never retried (chat() policy)
             last = e
         except (httpx.HTTPError, OSError) as e:
             if cancel is not None and cancel.is_set():
@@ -374,11 +393,13 @@ def embed(endpoint, texts, batch=64, timeout=120, attempts=4):
                 r = httpx.post(url, content=body.encode("utf-8"),
                                headers=_headers(endpoint), timeout=timeout)
                 if r.status_code in RETRYABLE_STATUS:
-                    last = LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}")
+                    last = LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}",
+                                    status=r.status_code)
                     _sleep(i)
                     continue
                 if r.status_code >= 400:
-                    raise LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}")
+                    raise LLMError(f"HTTP {r.status_code} from {url}: {r.text[:300]}",
+                                   status=r.status_code)
                 data = r.json()
                 try:
                     rows = sorted(data["data"], key=lambda d: d["index"])

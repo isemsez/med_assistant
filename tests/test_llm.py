@@ -202,6 +202,26 @@ class TestChat(unittest.TestCase):
         with self.assertRaises(llm.LLMError):
             llm.chat(self.EP, [])
 
+    def test_error_carries_http_status(self):
+        # owner review 2026-11-13: classification by attribute, not by
+        # substring-matching the message
+        self._patch([FakeResp(400, text="bad format")])
+        try:
+            llm.chat(self.EP, [])
+        except llm.LLMError as e:
+            self.assertEqual(e.status, 400)
+        else:
+            self.fail("expected LLMError")
+
+    def test_exhausted_429_carries_status(self):
+        self._patch([FakeResp(429)] * 4)
+        try:
+            llm.chat(self.EP, [], attempts=4)
+        except llm.LLMError as e:
+            self.assertEqual(e.status, 429)
+        else:
+            self.fail("expected LLMError")
+
     def test_malformed_raises(self):
         self._patch([FakeResp(payload={"no": "choices"})])
         with self.assertRaises(llm.LLMError):
@@ -221,16 +241,17 @@ class TestChatStream(unittest.TestCase):
         llm._sleep = lambda i: None
         self._orig_stream = httpx.stream
         self.last_kw = {}
+        self.calls = []
 
     def tearDown(self):
         llm._sleep = self._orig_sleep
         httpx.stream = self._orig_stream
 
-    def _patch(self, lines):
+    def _patch(self, lines, status=200):
         class FakeStreamResp:
-            status_code = 200
-
             def __init__(self):
+                self.status_code = status
+                self.text = "err body" if status >= 400 else ""
                 self._lines = list(lines)
 
             def __enter__(self):
@@ -238,9 +259,6 @@ class TestChatStream(unittest.TestCase):
 
             def __exit__(self, *a):
                 return False
-
-            def raise_for_status(self):
-                pass
 
             def read(self):
                 return b""
@@ -250,6 +268,7 @@ class TestChatStream(unittest.TestCase):
 
         def fake(method, url, **kw):
             self.last_kw = kw
+            self.calls.append(url)
             return FakeStreamResp()
 
         httpx.stream = fake
@@ -269,6 +288,49 @@ class TestChatStream(unittest.TestCase):
             {"type": "reasoning", "text": "ещё"},
             {"type": "content", "text": "Привет"},
         ])
+
+    def test_non_retryable_status_raises_immediately(self):
+        # owner review 2026-11-13: raise_for_status used to land
+        # HTTPStatusError in the generic httpx handler — a deterministic 4xx
+        # burned the whole retry budget; chat_stream now fast-fails like chat()
+        self._patch([], status=400)
+        with self.assertRaises(llm.LLMError):
+            list(llm.chat_stream(self.EP, []))
+        self.assertEqual(len(self.calls), 1, "a 4xx is never retried")
+
+    def test_retry_on_429_then_ok(self):
+        # 429 stays retryable in the streaming path
+        states = iter([{"status": 429, "lines": []},
+                       {"status": 200,
+                        "lines": ['data: {"choices":[{"delta":{"content":"x"}}]}',
+                                  'data: [DONE]']}])
+
+        class FakeSeqResp:
+            def __init__(self, spec):
+                self.status_code = spec["status"]
+                self.text = "rate limited"
+                self._lines = spec["lines"]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b""
+
+            def iter_lines(self):
+                return iter(self._lines)
+
+        def fake(method, url, **kw):
+            self.calls.append(url)
+            return FakeSeqResp(next(states))
+
+        httpx.stream = fake
+        events = list(llm.chat_stream(self.EP, []))
+        self.assertEqual(events, [{"type": "content", "text": "x"}])
+        self.assertEqual(len(self.calls), 2)
 
     def test_reasoning_content_fallback_key(self):
         self._patch([

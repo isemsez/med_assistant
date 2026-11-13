@@ -323,6 +323,59 @@ class TestAutoPickCacheFreeze(unittest.TestCase):
                          {"verdict": "right"})
 
 
+class TestLabelerFallbackStatus(unittest.TestCase):
+    """Status-based json_mode fallback (owner review 2026-11-13): only a 4xx
+    REJECTION triggers it — 429-exhaustion propagates instead of silently
+    re-issuing an unconstrained call (the old substring "HTTP 4" matched it)."""
+
+    SCHEMA = {"type": "object",
+              "properties": {"diseases": {"type": "array",
+                                          "items": {"type": "string"}}},
+              "required": ["diseases"]}
+
+    def test_429_exhaustion_propagates(self):
+        from unittest.mock import patch
+        pipe = make_pipe()
+        calls = []
+
+        def fake_chat(endpoint, messages, **kw):
+            calls.append(kw)
+            raise llm.LLMError("HTTP 429 from http://x/chat/completions",
+                               status=429)
+
+        with patch.object(llm, "chat", fake_chat):
+            with self.assertRaises(llm.LLMError):
+                pipe._labeler_chat("sys", "user", 128, schema=self.SCHEMA)
+        self.assertEqual(len(calls), 1, "no unconstrained fallback call")
+
+    def test_400_rejection_falls_back_once(self):
+        from unittest.mock import patch
+        pipe = make_pipe()
+        calls = []
+
+        def fake_chat(endpoint, messages, **kw):
+            calls.append(kw)
+            if kw.get("json_mode"):
+                return '{"diseases": []}'
+            raise llm.LLMError("HTTP 400 from http://x/chat/completions: "
+                               "response_format not supported", status=400)
+
+        with patch.object(llm, "chat", fake_chat):
+            out = pipe._labeler_chat("sys", "user", 128, schema=self.SCHEMA)
+        self.assertEqual(out, '{"diseases": []}')
+        self.assertEqual(len(calls), 2)
+        self.assertIs(calls[1].get("json_mode"), True)
+
+    def test_transport_error_propagates(self):
+        from unittest.mock import patch
+        pipe = make_pipe()
+        with patch.object(
+                llm, "chat",
+                side_effect=llm.LLMError("ConnectError from http://x")):
+            with self.assertRaises(llm.LLMError):
+                pipe._labeler_chat("sys", "user", 128, schema=self.SCHEMA)
+
+
 class TestTitleGuard(unittest.TestCase):
     """A unique verbatim title match survives labeler over-filtering."""
 
