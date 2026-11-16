@@ -28,7 +28,6 @@ body { font: 15px/1.55 "Segoe UI", system-ui, sans-serif; color: var(--ink); bac
 .session:hover .session-del { display: inline-block; }
 .session-del:hover { color: var(--err); background: var(--err-bg); }
 .sidebar-foot { font-size: 11px; color: var(--muted); border-top: 1px solid #e5eaef; padding-top: 8px; }
-#backend-status { color: #2e9e5b; }
 
 #chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 #messages { flex: 1; overflow-y: auto; padding: 24px 32px; }

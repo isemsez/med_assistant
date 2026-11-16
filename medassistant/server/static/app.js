@@ -690,6 +690,36 @@ async function send(question) {
     const render = () => followScroll(() => {
       body.innerHTML = fmt(answer) + (cursorOn ? `<span class="cursor">▍</span>` : "");
     });
+    // Streaming paint (owner review 2026-11-13): token/reasoning deltas used
+    // to re-run fmt() over the WHOLE accumulated text and replace the whole
+    // block's innerHTML per event — quadratic per turn, with two forced
+    // layouts (nearBottom + scrollDown) per token, visible as paint lag on a
+    // laptop already saturated by llama.cpp. Deltas now accumulate in plain
+    // strings and ONE requestAnimationFrame repaints both blocks at most once
+    // per frame: the formatted live view is unchanged (fmt still runs per
+    // paint over the full text, but at frame rate, not event rate), and
+    // done/error/stream-end still paint synchronously after cancelling any
+    // pending frame.
+    let rafPending = 0;
+    const paint = () => {
+      rafPending = 0;
+      followScroll(() => {
+        if (thinking) {
+          thinking.body.innerHTML = fmt(thinkRaw);
+          thinking.open();
+        }
+        if (answerStarted) {
+          body.innerHTML =
+            fmt(answer) + (cursorOn ? `<span class="cursor">▍</span>` : "");
+        }
+      });
+    };
+    const schedulePaint = () => {
+      if (!rafPending) rafPending = requestAnimationFrame(paint);
+    };
+    const cancelPaint = () => {
+      if (rafPending) { cancelAnimationFrame(rafPending); rafPending = 0; }
+    };
     const status = (text) => followScroll(() => {
       if (!statusLine) {
         statusLine = document.createElement("div");
@@ -756,17 +786,15 @@ async function send(question) {
         const data = JSON.parse(ev.data);
         if (ev.event === "reasoning") {
           if (!thinking) thinking = makeThinkingBlock(asst);
-          followScroll(() => {
-            thinkRaw += data.t;
-            thinking.body.innerHTML = fmt(thinkRaw);
-            thinking.open();
-          });
+          thinkRaw += data.t;
+          schedulePaint();
         } else if (ev.event === "reasoning_reset") {
           // degenerate thinking loop aborted upstream; the retry restarts
           // the reasoning from scratch (or the turn died on a second loop) —
           // drop the looped garbage, leave a one-line trace of the restart
           if (!thinking) thinking = makeThinkingBlock(asst);
           thinkRaw = data.note ? data.note + "\n\n" : "";
+          cancelPaint();
           thinking.body.innerHTML = fmt(thinkRaw);
         } else if (ev.event === "drug_map") {
           // register-grounded МНН block under the question bubble; the
@@ -790,7 +818,7 @@ async function send(question) {
             if (thinking) thinking.collapseUnlessUserToggled();
           }
           answer += data.t;
-          render();
+          schedulePaint();
         } else if (ev.event === "stage") {
           status(data.text);
           if (data.stage === "select" && data.cards) showCandidates(data.disease, data.cards);
@@ -799,6 +827,7 @@ async function send(question) {
           state.busy = false;
           setSendMode("send");
           cursorOn = false;
+          cancelPaint();
           render();
           // ids are set even while detached: they must survive a session
           // switch so rewind keeps working on the re-attached turn
@@ -829,6 +858,7 @@ async function send(question) {
             clearStatus();
             clearCandidates();
             cursorOn = false;
+            cancelPaint();
             render();
             noteNode(data.text, true, anchor);
           });
@@ -836,10 +866,12 @@ async function send(question) {
       }
     }
     cursorOn = false;
+    cancelPaint();
     render();
     clearStatus();
     clearCandidates(); // stream ended without a final appendix payload
   } catch (e) {
+    cancelPaint();
     clearCandidates();
     body.innerHTML = fmt(answer);
     noteNode(`Ошибка запроса: ${e.message}`, true, anchor);
