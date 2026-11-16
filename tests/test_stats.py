@@ -146,3 +146,70 @@ class TestCollect(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestParseCache(unittest.TestCase):
+    # owner review 2026-11-13: /api/stats re-parsed the WHOLE audit trail per
+    # request (30 s admin refresh) — parsed records are now memoized per file
+    # by (size, mtime_ns); the days filter still runs per call.
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "audit.jsonl"
+        stats._PARSE_CACHE.clear()
+        self.addCleanup(stats._PARSE_CACHE.clear)
+
+    def write(self, recs):
+        self.path.write_text(
+            "\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n",
+            encoding="utf-8")
+
+    def test_unchanged_file_parses_once(self):
+        from unittest.mock import patch
+        self.write([{"ts": ts(5), "stage": "question"}])
+        recs, skipped = stats.read_records(self.path, days=1, now=NOW)
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(skipped, 0)
+        with patch.object(stats, "json") as json_mod:
+            # the cached second read must not touch json.loads at all
+            recs2, skipped2 = stats.read_records(self.path, days=1, now=NOW)
+            json_mod.loads.assert_not_called()
+        self.assertEqual(len(recs2), 1)
+        self.assertEqual(skipped2, 0)
+
+    def test_window_filter_still_runs_per_call(self):
+        self.write([
+            {"ts": ts(5), "stage": "question"},
+            {"ts": ts(90), "stage": "question"},
+        ])
+        stats.read_records(self.path, days=1, now=NOW)
+        # a wider window over the SAME unchanged file uses the cached parse
+        # but re-filters: both records are inside now
+        recs, _ = stats.read_records(self.path, days=2, now=NOW)
+        self.assertEqual(len(recs), 2)
+
+    def test_append_invalidates_and_reparses(self):
+        from unittest.mock import patch
+        self.write([{"ts": ts(5), "stage": "question"}])
+        stats.read_records(self.path, days=1, now=NOW)
+        self.write([
+            {"ts": ts(5), "stage": "question"},
+            {"not": "json"},
+        ])
+        recs, skipped = stats.read_records(self.path, days=1, now=NOW)
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(skipped, 1, "the bad-JSON line is still counted")
+
+    def test_collect_uses_the_cache(self):
+        from unittest.mock import patch
+        self.write([
+            {"ts": ts(5), "stage": "question"},
+            {"ts": ts(4), "stage": "raw_answer", "dur_s": 1.5},
+        ])
+        s1 = stats.collect(self.path, days=1, now=NOW)
+        self.assertEqual(s1["turns"], 1)
+        with patch.object(stats, "json") as json_mod:
+            s2 = stats.collect(self.path, days=1, now=NOW)
+            json_mod.loads.assert_not_called()
+        self.assertEqual(s2["turns"], 1)
+        self.assertEqual(s2["latency_s"]["answerer"]["mean"], 1.5)

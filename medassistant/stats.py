@@ -13,6 +13,17 @@ from pathlib import Path
 
 from .audit import TS_FMT
 
+# Parse cache (owner review 2026-11-13): /api/stats re-read and re-parsed
+# the ENTIRE audit trail (all rotation generations, ~30 MB / ~60K records at
+# the rotation cap) on every request — /admin auto-refreshes every 30 s,
+# stealing parse CPU from llama.cpp generation. Parsed records are now
+# memoized per file keyed by (size, mtime_ns): an unchanged generation
+# parses once and is reused forever (rotated files never change again),
+# the active file re-parses only when it actually grew. The days-window
+# filter and every aggregate still recompute per request, so the window
+# semantics are exact; memory is bounded by the same rotation cap.
+_PARSE_CACHE = {}  # path -> {"key": (size, mtime_ns), "records": [dict]}
+
 ERROR_STAGES = {"stage_stop", "labeler_extract_invalid", "labeler_select_invalid",
                 "labeler_schema_fallback", "appendix_crash"}
 LATENCY_BY_STAGE = {  # record stage -> latency field source
@@ -63,12 +74,38 @@ def _audit_files(p):
     return files
 
 
+def _read_parsed(f):
+    """{"key", "records", "raw"} for one audit file, memoized by
+    (size, mtime_ns): `records` are the parsed dicts, `raw` the non-blank
+    line count — the difference is the file's bad-JSON line count, kept for
+    the `skipped` honesty counter without re-parsing."""
+    st = f.stat()
+    key = (st.st_size, st.st_mtime_ns)
+    cached = _PARSE_CACHE.get(str(f))
+    if cached is not None and cached["key"] == key:
+        return cached
+    records = []
+    raw = 0
+    for line in f.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        raw += 1
+        try:
+            records.append(json.loads(line))
+        except ValueError:
+            pass
+    entry = {"key": key, "records": records, "raw": raw}
+    _PARSE_CACHE[str(f)] = entry
+    return entry
+
+
 def read_records(path, days=None, now=None):
     """Records inside the trailing window across ALL generations.
 
     Returns (records, skipped): records are newest-last; skipped counts lines
     that were valid enough to open but unusable (bad JSON, unparseable ts
-    inside the file). days=None keeps all.
+    inside the file). days=None keeps all. Parsing is memoized per file
+    (_PARSE_CACHE); each call re-runs only the window filter and aggregates.
     """
     p = Path(path)
     if not p.is_file():
@@ -80,15 +117,9 @@ def read_records(path, days=None, now=None):
     for f in _audit_files(p):
         if not f.is_file():
             continue
-        for line in f.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                skipped += 1
-                continue
+        entry = _read_parsed(f)
+        skipped += entry["raw"] - len(entry["records"])
+        for rec in entry["records"]:
             if days is not None:
                 ts = _parse_ts(rec)
                 if ts is None or ts < cutoff:
