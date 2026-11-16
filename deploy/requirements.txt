@@ -1,5 +1,5 @@
-# med_assistant portable runtime — freeze-pinned (deploy/bootstrap_runtime.ps1
-# installs these into the embeddable CPython; deploy/build_deploy_zip.ps1 bakes
+# med_assistant portable runtime — freeze-pinned (deploy/1_bootstrap_runtime.ps1
+# installs these into the embeddable CPython; deploy/2_build_deploy_zip.ps1 bakes
 # python\ into the zip). Runtime-only: dev packages (pytest, pluggy, ...) are
 # excluded by the zip build's exclusion list and never installed here.
 #

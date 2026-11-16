@@ -517,7 +517,7 @@ or pipeline steps.
   thinking ON), labeler (llama-server :8082, same GGUF with the think-suppressing
   `labeler.jinja`), embed endpoint (llama-server :8083, bge-m3 F16,
   `--embeddings --pooling cls`) — always-on services started by
-  `python -m medassistant.launcher` (or `Start.bat` on the target machine),
+  `python -m medassistant.launcher` (or `start-stop.bat` on the target machine),
   nothing started per question. GPU policy: dGPU-only with system-default layer
   offload; iGPU-only or no GPU → `-ngl 0` pure CPU (`--force-cpu`/`--force-gpu`
   overrides).

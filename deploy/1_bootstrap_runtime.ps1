@@ -8,40 +8,40 @@
     Downloads the official CPython embeddable package, extracts it to -Target
     (default: <repo>\python), enables site-packages via python3*._pth,
     bootstraps pip via get-pip.py, then installs the pinned runtime
-    requirements (deploy/requirements.txt). Use -IncludeDev to also install
-    deploy/requirements-dev.txt.
+    requirements (deploy/requirements.txt).
 
     The stock embeddable ships WITHOUT pip, so get-pip.py is used to bootstrap
     it. Network access to python.org and PyPI is required. Target machine is
     offline by design — python\ is baked into the zip once here.
+
+    Both downloads are sha256-verified against deploy/cpython-pin.txt (owner
+    review 2026-11-13) — the interpreter baked into every deploy zip must not
+    come from an unverified fetch (same pattern as llamacpp-pin/bge-pin).
 
 .PARAMETER Target
     Destination directory for the runtime. Defaults to <repo>\python. Refuses
     to clobber a non-empty existing directory unless -Force is given.
 
 .PARAMETER PythonVersion
-    Exact CPython version to fetch from python.org. Default: 3.13.5.
-
-.PARAMETER IncludeDev
-    Also install deploy/requirements-dev.txt (pytest). Not needed for the
-    deploy zip; the embedded runtime ships runtime-only.
+    Exact CPython version to fetch from python.org. Default: 3.13.5. Must
+    match the pin file — a different version fails verification until
+    cpython-pin.txt is re-pinned consciously.
 
 .PARAMETER Force
     Allow proceeding when -Target already exists and is non-empty.
 
 .EXAMPLE
-    pwsh deploy/bootstrap_runtime.ps1
+    pwsh deploy/1_bootstrap_runtime.ps1
     # Rebuilds <repo>\python from scratch (errors if python/ already populated; add -Force).
 
 .EXAMPLE
-    pwsh deploy/bootstrap_runtime.ps1 -Target "$env:TEMP\kilo\py_repro" -IncludeDev
+    pwsh deploy/1_bootstrap_runtime.ps1 -Target "$env:TEMP\kilo\py_repro"
     # Safe test build into a throwaway location without touching the live python/.
 #>
 [CmdletBinding()]
 param(
     [string]$Target,
     [string]$PythonVersion = '3.13.5',
-    [switch]$IncludeDev,
     [switch]$Force
 )
 
@@ -57,8 +57,7 @@ try {
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if (-not $Target) { $Target = Join-Path $RepoRoot 'python' }
-$Requirements    = Join-Path $PSScriptRoot 'requirements.txt'
-$RequirementsDev = Join-Path $PSScriptRoot 'requirements-dev.txt'
+$Requirements = Join-Path $PSScriptRoot 'requirements.txt'
 
 $EmbedUrl = "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-embed-amd64.zip"
 $GetPipUrl = 'https://bootstrap.pypa.io/get-pip.py'
@@ -69,7 +68,6 @@ $GetPipPy  = Join-Path $TempRoot 'get-pip.py'
 Write-Host "Repo root     : $RepoRoot"
 Write-Host "Target        : $Target"
 Write-Host "Python version: $PythonVersion"
-Write-Host "Include dev   : $IncludeDev"
 
 # Safety: refuse to clobber a non-empty Target
 if (Test-Path -LiteralPath $Target) {
@@ -86,6 +84,42 @@ if (Test-Path -LiteralPath $Target) {
 New-Item -ItemType Directory -Force -Path $Target | Out-Null
 New-Item -ItemType Directory -Force -Path $TempRoot | Out-Null
 
+# --- pin verification (owner review 2026-11-13) --------------------------------
+# The interpreter and get-pip.py are baked into every deploy zip — a corrupted
+# or substituted download must not ship to the doctor's machine. sha256 (+size)
+# verified against deploy\cpython-pin.txt BEFORE use, same pattern as
+# fetch_llamacpp.ps1 / fetch_bge.ps1: a mismatch deletes the artifact and
+# fails the build; a genuine upstream change is re-pinned consciously.
+$PinFile = Join-Path $PSScriptRoot 'cpython-pin.txt'
+function Get-PinValue {
+    param([string]$Content, [string]$Key)
+    if ($Content -match "(?m)^\s*$Key\s*=\s*(.+)$") {
+        return $matches[1].Trim().Trim("`"","'")
+    }
+    throw "Missing key: $Key in $PinFile"
+}
+$pin = Get-Content -LiteralPath $PinFile -Raw -Encoding UTF8
+$PinUrl = Get-PinValue $pin 'url'
+if ($EmbedUrl -ne $PinUrl) {
+    throw "-PythonVersion $PythonVersion does not match the pin (cpython-pin.txt pins $PinUrl). " +
+        "Re-download and re-pin cpython-pin.txt consciously first."
+}
+function Confirm-PinnedDownload {
+    param([string]$Path, [string]$Sha, [string]$Size, [string]$Label)
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw "$Label missing at '$Path' — the download step did not run."
+    }
+    $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
+    $len = (Get-Item -LiteralPath $Path).Length
+    if ($hash -ne $Sha.ToLower() -or $len -ne [long]$Size) {
+        Remove-Item -LiteralPath $Path -Force
+        throw "$Label failed pin verification: got sha256 $hash ($len bytes), " +
+            "pinned $Sha ($Size bytes). The bad artifact was DELETED — re-run to " +
+            "re-download; if the source genuinely moved, re-pin cpython-pin.txt."
+    }
+    Write-Host "$Label verified (sha256 + size ok)."
+}
+
 # 1. Download embeddable
 if (-not (Test-Path -LiteralPath $EmbedZip)) {
     Write-Host "Downloading $EmbedUrl ..."
@@ -93,6 +127,9 @@ if (-not (Test-Path -LiteralPath $EmbedZip)) {
 } else {
     Write-Host "Reusing cached $EmbedZip"
 }
+Confirm-PinnedDownload -Path $EmbedZip `
+    -Sha (Get-PinValue $pin 'sha256') -Size (Get-PinValue $pin 'size') `
+    -Label 'CPython embeddable'
 
 # 2. Extract embeddable into Target
 Write-Host "Extracting embeddable into $Target ..."
@@ -114,7 +151,7 @@ if ($pthContent -match '(?m)^\s*#\s*import\s+site\s*$') {
 }
 
 # 3b. Put the app root on sys.path. Embedded Python resolves sys.path from the
-# ._pth file and ignores CWD/PYTHONPATH, so Start.bat's `-m medassistant.launcher`
+# ._pth file and ignores CWD/PYTHONPATH, so start-stop.bat's `-m medassistant.launcher`
 # would fail without an explicit relative entry (.. = the extracted zip root).
 $pthContent = Get-Content -LiteralPath $PthFile.FullName -Raw
 if ($pthContent -notmatch '(?m)^\s*\.\.\s*$') {
@@ -132,6 +169,9 @@ if (-not (Test-Path -LiteralPath $GetPipPy)) {
 } else {
     Write-Host "Reusing cached $GetPipPy"
 }
+Confirm-PinnedDownload -Path $GetPipPy `
+    -Sha (Get-PinValue $pin 'getpip_sha256') -Size (Get-PinValue $pin 'getpip_size') `
+    -Label 'get-pip.py'
 Write-Host "Bootstrapping pip ..."
 & $PythonExe $GetPipPy --no-warn-script-location
 if ($LASTEXITCODE -ne 0) { throw "get-pip.py failed (exit $LASTEXITCODE)." }
@@ -144,17 +184,7 @@ Write-Host "Installing runtime requirements ($Requirements) ..."
 & $PythonExe -m pip install --no-warn-script-location -r $Requirements
 if ($LASTEXITCODE -ne 0) { throw "pip install (runtime) failed (exit $LASTEXITCODE)." }
 
-# 6. Optional dev requirements
-if ($IncludeDev) {
-    if (-not (Test-Path -LiteralPath $RequirementsDev)) {
-        throw "dev requirements file not found: $RequirementsDev"
-    }
-    Write-Host "Installing dev requirements ($RequirementsDev) ..."
-    & $PythonExe -m pip install --no-warn-script-location -r $RequirementsDev
-    if ($LASTEXITCODE -ne 0) { throw "pip install (dev) failed (exit $LASTEXITCODE)." }
-}
-
-# 7. Report
+# 6. Report
 Write-Host ""
 Write-Host "Versions installed in $Target :"
 & $PythonExe -m pip freeze
@@ -162,6 +192,3 @@ Write-Host "Versions installed in $Target :"
 
 Write-Host ""
 Write-Host "Done. Runtime built at: $Target"
-if (-not $IncludeDev) {
-    Write-Host "(runtime only; pass -IncludeDev to also install test dependencies)"
-}

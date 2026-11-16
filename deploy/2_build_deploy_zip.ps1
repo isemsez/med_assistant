@@ -12,6 +12,28 @@ $ErrorActionPreference = 'Stop'
 $FileAttributeHidden = 0x2
 $FileAttributeDirectory = 0x10
 
+# --- build mutex (owner review 2026-11-13) -------------------------------------
+# The 2026-10-28 truncated zip was TWO concurrent builds sharing the fixed
+# staging root and zip path. The guards added that day (disk space,
+# post-write integrity) are per-build and after-the-fact: build B's staging
+# wipe or zip overwrite can still destroy build A's VERIFIED artifact after
+# A passed its own checks. One build at a time, machine-wide. A crashed
+# holder abandons the mutex — ownership transfers on the next WaitOne
+# (AbandonedMutexException), so a dead build never wedges the machine.
+$BuildMutex = New-Object System.Threading.Mutex($false,
+    'Local\med_assistant_build_deploy_zip')
+$MutexAcquired = $false
+try {
+    $MutexAcquired = $BuildMutex.WaitOne([TimeSpan]::Zero)
+} catch [System.Threading.AbandonedMutexException] {
+    $MutexAcquired = $true  # previous holder died; staging is wiped below
+}
+if (-not $MutexAcquired) {
+    throw "Another build is already running (mutex Local\med_assistant_build_deploy_zip). " +
+        "Staging '$StagingRoot' and zip '$ZipPath' are shared paths — one build at a time."
+}
+Write-Host "Build mutex held (one build at a time; released on exit)."
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $PySrc  = Join-Path $RepoRoot 'python'
 $EngSrc = Join-Path $RepoRoot 'engine'
@@ -20,7 +42,7 @@ $AppSrc = Join-Path $RepoRoot 'medassistant'
 $DataSrc = Join-Path $RepoRoot 'data'
 
 if (-not (Test-Path -LiteralPath (Join-Path $PySrc 'python.exe'))) {
-    throw "python.exe not found at '$PySrc'. Run deploy/bootstrap_runtime.ps1 first."
+    throw "python.exe not found at '$PySrc'. Run deploy/1_bootstrap_runtime.ps1 first."
 }
 if (-not (Test-Path -LiteralPath (Join-Path $EngSrc 'llamacpp\llama-server.exe'))) {
     throw "llama-server.exe not found under engine\. Run deploy/fetch_llamacpp.ps1 first."
@@ -160,7 +182,7 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy python\ failed: exit code $LASTEXITCO
 $global:LASTEXITCODE = 0
 
 # keep python3*._pth byte-identical to the bootstrapped runtime (import site enabled)
-# the launcher/hide script (Start.bat invokes it on first run for
+# the launcher/hide script (start-stop.bat invokes it on first run for
 # Explorer extracts; Total Commander/WinRAR restore Hidden from the zip)
 New-Item -ItemType Directory -Force -Path (Join-Path $StagingApp 'launcher') | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hide_coding_dirs.bat') `
@@ -236,10 +258,10 @@ foreach ($w in $DataWhitelist) {
     }
 }
 
-# --- .env + Start.bat + README.txt at zip root --------------------------------
-Write-Host "Copying .env, Start.bat and README.txt ..."
+# --- .env + start-stop.bat + README.txt at zip root --------------------------------
+Write-Host "Copying .env, start-stop.bat and README.txt ..."
 Copy-Item -LiteralPath (Join-Path $RepoRoot '.env') -Destination (Join-Path $StagingApp '.env') -Force
-Copy-Item -LiteralPath (Join-Path $RepoRoot 'Start.bat') -Destination (Join-Path $StagingApp 'Start.bat') -Force
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'start-stop.bat') -Destination (Join-Path $StagingApp 'start-stop.bat') -Force
 $Readme = Join-Path $PSScriptRoot 'README.txt'
 if (Test-Path -LiteralPath $Readme) {
     Copy-Item -LiteralPath $Readme -Destination (Join-Path $StagingApp 'README.txt') -Force
@@ -262,10 +284,10 @@ $Manifest | ConvertTo-Json -Depth 10 |
     Set-Content -LiteralPath (Join-Path $StagingApp 'dist-manifest.json') -Encoding UTF8 -NoNewline
 
 # --- mark internals Hidden on staging ----------------------------------------
-# Everything except Start.bat and README.txt (matching hide_coding_dirs.bat;
+# Everything except start-stop.bat and README.txt (matching hide_coding_dirs.bat;
 # logs\ is a runtime artifact and cannot be staged). archivers that restore
 # attributes from the zip flag these directly; Explorer extracts rely on
-# launcher\hide_coding_dirs.bat, invoked by Start.bat on every run.
+# launcher\hide_coding_dirs.bat, invoked by start-stop.bat on every run.
 Write-Host ""
 Write-Host "Marking internals Hidden on staging..."
 $HideDirs = @('python', 'engine', 'medassistant', 'data', 'launcher', 'models')
@@ -363,3 +385,8 @@ Write-Host "dist-manifest: llamacpp $LlamaCppTag ($LlamaCppSha), index stamp $In
 Write-Host "Hidden internals: $(($HideDirs + $HideFiles) -join ', ') entries carry Hidden (logs\ hidden by hide_coding_dirs.bat at runtime)."
 Write-Host "(Total Commander / WinRAR restore it on extract). For Explorer/.NET extracts,"
 Write-Host "run hide_coding_dirs.bat once after unzip."
+
+# release the build mutex on the success path (a thrown build exits the
+# process, which closes the handle — the next run acquires it abandoned)
+if ($MutexAcquired) { $BuildMutex.ReleaseMutex() }
+$BuildMutex.Dispose()

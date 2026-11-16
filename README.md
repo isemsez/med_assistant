@@ -5,7 +5,7 @@
 официальные клинические руководства Минздрава по болезням** (757 документов) —
 более авторитетный источник, чем слова модели.
 Работает целиком на обычном ноутбуке — без интернета, облака и установки
-какого-либо ПО: целевая машина получает один zip-архив, дальше `Start.bat`.
+какого-либо ПО: целевая машина получает один zip-архив, дальше `start-stop.bat`.
 
 Для кого: врачи широкой практики, фельдшеры, молодые специалисты — ситуации
 «пришёл к пациенту, детали не помню, спросить не у кого, связи нет».
@@ -149,7 +149,7 @@ flowchart LR
 
 | Стандарт | Реализовано здесь | Почему так |
 |---|---|---|
-| Docker / compose | Оффлайн-zip: whitelist данных и модулей, пины версий, sha256-манифест, гварды сборки (свежесть индекса, место на диске, целостность архива после записи, детект посторонних файлов); на целевой машине `Start.bat` — запуск одной командой без единой зависимости | У врача нет Docker Desktop и прав админа; воспроизводимость достигается пинами и манифестом, а не контейнером |
+| Docker / compose | Оффлайн-zip: whitelist данных и модулей, пины версий, sha256-манифест, гварды сборки (свежесть индекса, место на диске, целостность архива после записи, детект посторонних файлов); на целевой машине `start-stop.bat` — запуск одной командой без единой зависимости | У врача нет Docker Desktop и прав админа; воспроизводимость достигается пинами и манифестом, а не контейнером |
 | Langfuse (трейсинг LLM) | `audit.jsonl` — трейс каждой стадии каждого запроса с латентностями; дашборд `/admin` | Промпты и ответы — медицинские данные: не должны уезжать третьей стороне; свой трейсинг покрывает то же без внешних сервисов |
 | vLLM / Triton | llama.cpp (`llama-server`, pinned-сборка) — движок, на котором построена Ollama | GPU-ускорение на любой видеокарте через Vulkan (не только NVIDIA/CUDA), GGUF-квантование, GBNF-грамматики и DRY-сэмплер — vLLM этого не даёт; Ollama — лишняя прослойка |
 | RAGAS / LLM-as-a-judge | golden-регрессия: 16 сценариев на живом конвейере, включая «красную даже при изящной деградации» | Детерминированная проверка на наших данных и ожиданиях честнее метрики-посредника |
@@ -204,12 +204,12 @@ python -m unittest discover -s tests                            # 435 оффла
 ## Деплой на машину врача
 
 ```powershell
-pwsh deploy/bootstrap_runtime.ps1      # embeddable CPython -> python\
-pwsh deploy/build_deploy_zip.ps1       # guarded-сборка medassistant.zip (~5.5 ГБ)
+pwsh deploy/1_bootstrap_runtime.ps1      # embeddable CPython -> python\
+pwsh deploy/2_build_deploy_zip.ps1       # guarded-сборка medassistant.zip (~5.5 ГБ)
 ```
 
 Целевая машина: распаковать zip в короткий путь (например `C:\med_assistant`),
-двойной клик `Start.bat`. Windows 10/11 x64, ~16 ГБ ОЗУ, ~10 ГБ на диске;
+двойной клик `start-stop.bat`. Windows 10/11 x64, ~16 ГБ ОЗУ, ~10 ГБ на диске;
 дискретная видеокарта подхватывается автоматически, без неё — CPU. Ничего
 не устанавливается, следов в системе не остаётся. Подробно —
 `deploy/README.txt`.
@@ -258,7 +258,7 @@ medassistant/     пакет: config, llm, prompts, pipeline, appendix, gindex,
                   health, stats, canary, regression, cards, cli, launcher,
                   server/ (FastAPI + SSE + статика)
 deploy/           пины и скрипты сборки: fetch_llamacpp.ps1, fetch_bge.ps1,
-                  bootstrap_runtime.ps1, build_deploy_zip.ps1, requirements.txt
+                  1_bootstrap_runtime.ps1, 2_build_deploy_zip.ps1, requirements.txt
 scripts/          одноразовые утилиты: strip_vision_gguf.py, grls_to_sqlite.py,
                   inn_to_en.py, patch_gguf_kv.py
 models/           chat-шаблоны answerer.jinja / labeler.jinja (GGUF не в git)

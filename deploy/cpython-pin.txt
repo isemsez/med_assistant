@@ -1,0 +1,17 @@
+# Pinned downloads for 1_bootstrap_runtime.ps1 (owner review 2026-11-13):
+# the CPython embeddable interpreter and get-pip.py are baked into every
+# deploy zip, so a corrupted or substituted download ships straight to the
+# doctor's machine — same pin-and-verify pattern as llamacpp-pin/bge-pin.
+# Fetched over TLS from the authoritative hosts and frozen; a mismatch
+# deletes the artifact and fails the build (bump consciously).
+#
+# get-pip.py is a MOVING file at bootstrap.pypa.io (updated per pip
+# release): a later re-fetch will fail this pin until you re-download and
+# re-pin — that fail-loud is intentional for a one-time course build.
+url=https://www.python.org/ftp/python/3.13.5/python-3.13.5-embed-amd64.zip
+sha256=7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9
+size=10903542
+
+getpip_url=https://bootstrap.pypa.io/get-pip.py
+getpip_sha256=356e0d0de21cdc348c3394084d90939b85e4246c4d14c76aee6ca4f46646ea98
+getpip_size=2397294

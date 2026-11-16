@@ -219,7 +219,10 @@ engine/llamacpp\         pinned llama.cpp Vulkan build (llama-server.exe +
 deploy/                  build pins + scripts:
                          llamacpp-pin.txt, fetch_llamacpp.ps1,
                          bge-pin.txt, fetch_bge.ps1,
-                         bootstrap_runtime.ps1, build_deploy_zip.ps1,
+                         1_bootstrap_runtime.ps1, 2_build_deploy_zip.ps1
+                         (numbered: the only hand-clicked scripts, in that
+                         order — build python\ first, then the zip),
+                         cpython-pin.txt (bootstrap download hashes),
                          requirements.txt (freeze-pinned), hide_coding_dirs.bat
 data/docs_meta.json      register metadata, 757 guidelines (copied from gp-eval)
 data/drugs.sqlite        ГРЛС drugs register (built by scripts/grls_to_sqlite.py;
@@ -287,22 +290,22 @@ python -m medassistant build-index
 python -m medassistant search --name "ХСН"
 
 # 4. Build the embeddable CPython runtime into python\
-pwsh deploy/bootstrap_runtime.ps1
+pwsh deploy/1_bootstrap_runtime.ps1
 
 # 5. Assemble the deploy zip (whitelist build, dist-manifest pinned)
-pwsh deploy/build_deploy_zip.ps1
+pwsh deploy/2_build_deploy_zip.ps1
 ```
 
 Target machine: extract `medassistant.zip` anywhere (short path, e.g.
 `C:\med_assistant`; the archive's top folder is `med_assistant\`), then
-double-click `Start.bat`. No Docker, no internet, no
+double-click `start-stop.bat`. No Docker, no internet, no
 prerequisites.
 
 ## Models (owner decision 2026-10-18)
 
 `llama.cpp` (llama-server, Vulkan build pinned in `deploy/llamacpp-pin.txt`)
 is the only supported backend. Three processes (ports 8081/8082/8083), started
-by `python -m medassistant.launcher` or `Start.bat`:
+by `python -m medassistant.launcher` or `start-stop.bat`:
 
 - answerer (:8081): medgemma1.5-4b-q4km-text-only GGUF, `num_ctx 12288`
   (patient card + history + the 2048-token thinking/answer budget), thinking
@@ -356,7 +359,7 @@ python -m medassistant.launcher --force-cpu     # -ngl 0 regardless of GPU
 python -m medassistant.launcher --force-gpu     # system-default layers
 
 # Target machine (extract zip first, short path):
-Start.bat
+start-stop.bat
 ```
 
 Launch modes (owner decision 2026-10-04): BARE invocation (no arguments) =
