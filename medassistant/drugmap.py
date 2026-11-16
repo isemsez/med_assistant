@@ -80,7 +80,6 @@ STEM_FINALS = "аяоиеыуюьй"
 # («грудной» -> «грудн»+«ого», «седативный» -> «седативн»+«ого»)
 ADJ_FINALS = ("ый", "ой", "ий")
 PLACEHOLDER_INNS = {"", "~", "-", "—", "?"}
-TRADE_MARKS = "®™"              # stripped from display names
 DEFAULT_CAP = 5
 
 # Common question words that must never match a key (empirical; extend per

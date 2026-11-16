@@ -115,8 +115,11 @@ LABELER_SELECT_MAX_TOKENS = int(os.environ.get("LABELER_SELECT_MAX_TOKENS", "102
 # leading-space piece during prompt prefill). Two working transports:
 #   none            - no response_format: the labeler thinks (reasoning is
 #                     split server-side), parse_json_object tolerates fences
-#                     and prose — production parity
-#                     (the shipped default)
+#                     and prose — production parity (the 2026-10-18
+#                     default; the code default below moved to
+#                     response_format when the llama.cpp grammar transport
+#                     landed, and .env.example ships `grammar` — what the
+#                     launcher stack expects)
 #   grammar         - GBNF via schema_to_grammar in the request-level
 #                     "grammar" field: guaranteed-valid JSON but no thinking
 #                     (the grammar forces the first token), which measurably

@@ -34,10 +34,6 @@ SELECT_SCHEMA = {
 SELECT_REASONING_MAXLEN = 1400
 
 
-class AnswererError(RuntimeError):
-    pass
-
-
 PDF_PREFIX_TOKENS = {"pdf", "пдф"}
 
 
