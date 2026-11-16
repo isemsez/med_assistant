@@ -11,6 +11,7 @@ import re
 import time
 
 from . import appendix, config, llm, loopguard, prompts
+from .select_cache import norm_disease
 
 EXTRACT_SCHEMA = {
     "type": "object",
@@ -89,8 +90,8 @@ def _dedup_key(name, age=None):
     return _title_key(re.sub(r"\([^)]*\)", " ", name or "")), (age or "").strip()
 
 
-_AGE_MARKERS = {"Взрослые": "взрослые", "Дети": "дети",
-                "Взрослые, дети": "взрослые и дети"}
+_AGE_MARKERS = {appendix.AGE_ADULT: "взрослые", appendix.AGE_CHILD: "дети",
+                appendix.AGE_BOTH: "взрослые и дети"}
 
 
 def _extract_user(question, answer):
@@ -576,9 +577,10 @@ class Pipeline:
         picked = set(picks)
         added = []
         for group in by_title.values():
-            sides = {"Дети": [c for c in group if c.get("age") == "Дети"],
-                     "Взрослые": [c for c in group if c.get("age") == "Взрослые"]}
-            for mine, other in (("Дети", "Взрослые"), ("Взрослые", "Дети")):
+            sides = {appendix.AGE_CHILD: [c for c in group if c.get("age") == appendix.AGE_CHILD],
+                     appendix.AGE_ADULT: [c for c in group if c.get("age") == appendix.AGE_ADULT]}
+            for mine, other in ((appendix.AGE_CHILD, appendix.AGE_ADULT),
+                                (appendix.AGE_ADULT, appendix.AGE_CHILD)):
                 if (sides[mine] and sides[other]
                         and any(c["code_version"] in picked
                                 for c in sides[mine])
@@ -904,8 +906,12 @@ class Pipeline:
             if resolved:
                 # `audience` keys the row's revision buttons (owner
                 # 2026-10-26); `cached` marks a no-call turn in the
-                # appendix («из кэша»)
+                # appendix («из кэша»); `cache_key` is the server's
+                # verdict-key form (select_cache.norm_disease) shipped so
+                # the client stops re-implementing it (owner review
+                # 2026-11-13)
                 by_disease.append({"disease": disease, "audience": bucket,
+                                   "cache_key": norm_disease(disease),
                                    "picks": resolved, "auto_pick": auto,
                                    "cached": cached_hit})
             cand_by_disease.append((disease, cand))

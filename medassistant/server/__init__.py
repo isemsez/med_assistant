@@ -147,7 +147,15 @@ def list_sessions():
 def get_messages(session_id: int):
     if not app.state.store.session_exists(session_id):
         raise HTTPException(404, "session not found")
-    return app.state.store.get_messages(session_id)
+    msgs = app.state.store.get_messages(session_id)
+    # pdf user rows carry the server-parsed payload (pipeline.split_pdf_prefix
+    # is the single authority for the pdf-token grammar) so a reload renders
+    # the stripped bubble without re-implementing the grammar client-side
+    # (owner review 2026-11-13)
+    for m in msgs:
+        if m.get("role") == "user" and m.get("kind") == "pdf":
+            m["pdf_payload"] = split_pdf_prefix(m.get("content") or "")
+    return msgs
 
 
 @app.delete("/api/sessions/{session_id}")

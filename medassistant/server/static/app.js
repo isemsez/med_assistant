@@ -99,7 +99,7 @@ async function newSession() {
 
 // ---------- chat rendering ----------
 
-function msgNode(role, text, mid, kind) {
+function msgNode(role, text, mid, kind, pdfStr) {
   const div = document.createElement("div");
   div.className = `msg ${role}`;
   if (mid != null) div.dataset.mid = mid;
@@ -108,9 +108,12 @@ function msgNode(role, text, mid, kind) {
     : (kind === "pdf" ? "Подбор pdf" : "Medgemma");
   div.innerHTML = `<div class="who">${who}</div>
     <div class="body"></div>`;
+  // pdfPayload(text) is the LEGACY fallback: the messages endpoint now
+  // ships the server-parsed pdf_payload (split_pdf_prefix is the single
+  // authority for the pdf-token grammar — owner review 2026-11-13)
   div.querySelector(".body").innerHTML = fmt(
     role === "user" && kind === "pdf"
-      ? `«${pdfPayload(text) || text}»` : text);
+      ? `«${(pdfStr != null ? pdfStr : pdfPayload(text)) || text}»` : text);
   if (role === "user") {
     div.dataset.q = text; // raw question, restored into the composer on rewind
     const btn = document.createElement("button");
@@ -152,11 +155,14 @@ function noteNode(text, isError, anchor) {
 const verdictState = { entries: null, forgotten: new Set() };
 
 function normDisease(d) {
-  return d.trim().toLowerCase().replace(/ё/g, "е"); // server-side key form
+  // LEGACY FALLBACK ONLY (owner review 2026-11-13): appendix rows now ship
+  // the server's own cache_key (select_cache.norm_disease); this JS copy
+  // exists solely for stored payloads created before that change
+  return d.trim().toLowerCase().replace(/ё/g, "е");
 }
 
-const vKey = (disease, audience, cv) =>
-  `${normDisease(disease)}|${audience || "none"}|${cv}`;
+const vKey = (cacheKey, audience, cv) =>
+  `${cacheKey}|${audience || "none"}|${cv}`;
 
 async function refreshVerdicts() {
   verdictState.forgotten = new Set(); // server is the truth on refetch
@@ -168,8 +174,8 @@ async function refreshVerdicts() {
   }
 }
 
-function verdictOf(disease, audience, cv) {
-  const d = verdictState.entries && verdictState.entries[normDisease(disease)];
+function verdictOf(cacheKey, audience, cv) {
+  const d = verdictState.entries && verdictState.entries[cacheKey];
   const b = d && d[audience || "none"];
   return (b && b[cv]) || null;
 }
@@ -189,16 +195,17 @@ function renderAppendix(payload, anchor) {
   // filtered = wrong) is the DEFAULT; a pair present in the verdicts map
   // renders per its CURRENT verdict instead
   const rows = [];
-  const addRow = (c, disease, audience, zone, byline) => {
-    const v = verdictOf(disease, audience, c.code_version);
+  const addRow = (c, disease, audience, zone, byline, cacheKey) => {
+    const key = cacheKey || normDisease(disease); // legacy payload fallback
+    const v = verdictOf(key, audience, c.code_version);
     rows.push({
       code_version: c.code_version, name: c.name, url: c.url,
-      disease, audience: audience || "none",
+      disease, audience: audience || "none", cache_key: key,
       current: v ? v.verdict : zone,
       human: !!(v && v.human),
       cached: !!v, // «из кэша» exists only for a pair that has a verdict to forget
       forgotten: verdictState.forgotten.has(
-        vKey(disease, audience, c.code_version)),
+        vKey(key, audience, c.code_version)),
       byline,
     });
   };
@@ -208,16 +215,20 @@ function renderAppendix(payload, anchor) {
     // carries the button)
     const auto = g.auto_pick ? " · автоподбор" : "";
     const byline = ` — по «${esc(g.disease)}»${auto}`;
-    for (const p of g.picks || []) addRow(p, g.disease, g.audience, "right", byline);
+    for (const p of g.picks || []) {
+      addRow(p, g.disease, g.audience, "right", byline, g.cache_key);
+    }
   }
   for (const c of filtered) {
-    addRow(c, c.disease, c.audience, "wrong", ` — по «${esc(c.disease)}»`);
+    addRow(c, c.disease, c.audience, "wrong",
+           ` — по «${esc(c.disease)}»`, c.cache_key);
   }
 
   const rowHtml = (r, grayed) => `<li${grayed ? ' class="filtered"' : ""}>
     <a href="${esc(r.url)}" target="_blank" rel="noopener">
     «${esc(r.name)}» (${esc(r.code_version)})</a>${r.byline}
     <span class="vd" data-disease="${esc(r.disease)}"
+          data-cache_key="${esc(r.cache_key)}"
           data-audience="${esc(r.audience)}" data-cv="${esc(r.code_version)}"
           data-current="${r.current}">${
       r.human ? "" : `<button type="button" class="vd-btn" data-act="confirm"
@@ -264,16 +275,16 @@ function renderAppendix(payload, anchor) {
 }
 
 async function reviseVerdict(span, action, wrap, payload, anchor) {
-  const { disease, audience, cv, current } = span.dataset;
+  const { disease, audience, cv, current, cache_key: cacheKey } = span.dataset;
   if (action === "forget") {
     // optimistic: the pair becomes unknown — the row falls back to its
     // payload zone and shows «переоценю заново»; the next question's
     // selector re-judges exactly this pair
     if (verdictState.entries) {
-      const buckets = verdictState.entries[normDisease(disease)];
+      const buckets = verdictState.entries[cacheKey];
       if (buckets && buckets[audience]) delete buckets[audience][cv];
     }
-    verdictState.forgotten.add(vKey(disease, audience, cv));
+    verdictState.forgotten.add(vKey(cacheKey, audience, cv));
     const fresh = renderAppendix(payload, anchor);
     if (wrap.parentNode && fresh) wrap.parentNode.replaceChild(fresh, wrap);
     try {
@@ -295,8 +306,8 @@ async function reviseVerdict(span, action, wrap, payload, anchor) {
   // optimistic: apply the same transition the server will persist, then
   // re-render the whole block in place (the row moves zones)
   if (!verdictState.entries) verdictState.entries = {};
-  const buckets = verdictState.entries[normDisease(disease)]
-    || (verdictState.entries[normDisease(disease)] = {});
+  const buckets = verdictState.entries[cacheKey]
+    || (verdictState.entries[cacheKey] = {});
   const pairs = buckets[audience] || (buckets[audience] = {});
   const base = (pairs[cv] && pairs[cv].verdict) || current;
   pairs[cv] = {
@@ -370,7 +381,7 @@ async function loadSession(id) {
       if (m.role === "user" && m.kind === "pdf") {
         // one row: retitled question bubble, sources block below it; the
         // stored assistant caption row is merged away
-        const node = msgNode("user", m.content, m.id, "pdf");
+        const node = msgNode("user", m.content, m.id, "pdf", m.pdf_payload);
         const next = msgs[i + 1];
         if (next && next.role === "assistant" && next.kind === "pdf") {
           if (next.appendix) renderAppendix(next.appendix, node);

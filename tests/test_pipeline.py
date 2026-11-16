@@ -1976,3 +1976,13 @@ class TestSelectCacheWiring(unittest.TestCase):
             self.assertEqual(called, [["2_1", "1_1"]])
             self.assertNotIn("select_cache", stages)
             self.assertFalse(res.by_disease[0]["cached"])
+
+
+class TestByDiseaseCacheKey(unittest.TestCase):
+    # owner review 2026-11-13: by_disease payload rows ship the server's
+    # verdict-key form (select_cache.norm_disease) alongside the raw disease
+    def test_cache_key_in_payload(self):
+        pipe = make_pipe()
+        res = pipe.run_appendix(Q, A, diseases=["ХСН"])
+        self.assertEqual(res.by_disease[0]["cache_key"], "хсн")
+        self.assertEqual(res.by_disease[0]["disease"], "ХСН")

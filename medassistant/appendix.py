@@ -8,7 +8,19 @@ raw answer as a verification block for the physician.
 from pathlib import Path
 from urllib.parse import quote
 
+from .select_cache import norm_disease
+
 PDF_URL_PREFIX = "/data/pdf/"
+
+# Register audience enum (docs_meta `age`) — ONE definition (owner review
+# 2026-11-13): the select-prompt markers, the pair-completion guard and the
+# «, дети» appendix label must recognize the same values. A register refresh
+# renaming a value degrades the three sites differently — the pediatric label
+# going missing while the doc still attaches is the silent-wrong-doc hazard
+# the marker was built against (owner catch 2026-10-21).
+AGE_ADULT = "Взрослые"
+AGE_CHILD = "Дети"
+AGE_BOTH = "Взрослые, дети"
 
 NOTE_EXTRACT_ERROR = "Сбой распознавания заболевания — клинические рекомендации не подобраны."
 NOTE_NO_DISEASE = "Заболеваний в ответе не найдено."
@@ -30,12 +42,13 @@ def filtered_out(by_disease, cand_by_disease):
     picked = {p["code_version"] for g in by_disease for p in g["picks"]}
     seen, out = set(), []
     for disease, cands in cand_by_disease:
+        cache_key = norm_disease(disease)
         for c in cands:
             cv = c["code_version"]
             if cv in picked or cv in seen:
                 continue
             seen.add(cv)
-            out.append({**c, "disease": disease})
+            out.append({**c, "disease": disease, "cache_key": cache_key})
     return out
 
 
@@ -113,7 +126,7 @@ def render_appendix(by_disease):
             # «, дети» only for pediatric-only docs («Дети» audience):
             # attaching one to an adult question is the silent-wrong-doc
             # hazard; adult and mixed docs go unmarked to keep lines short
-            kids = ", дети" if p.get("age") == "Дети" else ""
+            kids = ", дети" if p.get("age") == AGE_CHILD else ""
             lines.append(f"— «{p['name']}» ({p['code_version']}{kids}): "
                          f"{p.get('path') or p['url']}")
     return "\n".join(lines)

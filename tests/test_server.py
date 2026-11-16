@@ -942,3 +942,22 @@ class TestVerdicts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPdfPayloadAnnotation(Base):
+    # owner review 2026-11-13: pdf user rows ship the server-parsed payload
+    # (split_pdf_prefix is the single authority) — reload rendering stops
+    # re-implementing the pdf-token grammar client-side
+    def test_pdf_user_row_carries_payload(self):
+        sid, events = self.chat("pdf Тестовая рекомендация")
+        self.assertIn("kind", [e for e, _ in events])
+        msgs = self.client.get(f"/api/sessions/{sid}/messages").json()
+        user_rows = [m for m in msgs if m["role"] == "user"]
+        self.assertEqual(user_rows[0]["pdf_payload"], "Тестовая рекомендация")
+        assistant_rows = [m for m in msgs if m["role"] == "assistant"]
+        self.assertNotIn("pdf_payload", assistant_rows[0])
+
+    def test_chat_rows_have_no_pdf_payload_key(self):
+        sid, _ = self.chat()
+        for m in self.client.get(f"/api/sessions/{sid}/messages").json():
+            self.assertNotIn("pdf_payload", m)

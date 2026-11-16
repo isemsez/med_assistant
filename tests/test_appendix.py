@@ -156,3 +156,13 @@ class TestNotes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFilteredOutCacheKey(unittest.TestCase):
+    # owner review 2026-11-13: rows ship the server's verdict-key form so the
+    # client stops re-implementing norm_disease
+    def test_cache_key_normalized(self):
+        cands = [("ХСН Ёлка", [{"code_version": "1_1", "name": "n",
+                                "url": "/x"}])]
+        out = appendix.filtered_out([], cands)
+        self.assertEqual(out[0]["cache_key"], "хсн елка")
