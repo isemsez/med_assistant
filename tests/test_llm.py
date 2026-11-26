@@ -192,6 +192,33 @@ class TestChat(unittest.TestCase):
         self.assertEqual(body["response_format"], {"type": "json_object"})
         self.assertEqual(kw["headers"]["Authorization"], "Bearer k")
 
+    def _body(self):
+        url, kw = self.requests[0]
+        self.assertEqual(url, "http://x/chat/completions")
+        return json.loads(kw["content"])
+
+    def test_json_schema_sends_grammar(self):
+        self._patch([ok('{"diseases": []}')])
+        llm.chat(self.EP, [{"role": "user", "content": "q"}],
+                 json_schema={"type": "object",
+                              "properties": {"diseases": {
+                                  "type": "array",
+                                  "items": {"type": "string"}}},
+                              "required": ["diseases"]})
+        body = self._body()
+        self.assertIn("root ::=", body["grammar"])
+        self.assertNotIn("response_format", body)
+
+    def test_json_schema_falls_back_when_grammar_cannot_express_it(self):
+        # optional property = a construct schema_to_grammar does not cover
+        schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+        self._patch([ok('{"a": "x"}')])
+        llm.chat(self.EP, [{"role": "user", "content": "q"}], json_schema=schema)
+        body = self._body()
+        self.assertNotIn("grammar", body)
+        self.assertEqual(body["response_format"]["type"], "json_schema")
+        self.assertEqual(body["response_format"]["json_schema"]["schema"], schema)
+
     def test_retry_on_429_then_ok(self):
         self._patch([FakeResp(429), ok("after retry")])
         self.assertEqual(llm.chat(self.EP, []), "after retry")

@@ -95,19 +95,6 @@ LABELER_EXTRACT_MAX_TOKENS = int(os.environ.get("LABELER_EXTRACT_MAX_TOKENS", "2
 # unclosed and fails the parse.
 LABELER_SELECT_MAX_TOKENS = int(os.environ.get("LABELER_SELECT_MAX_TOKENS", "1024"))
 
-# Structured output transport for labeler JSON (see llm.chat):
-#   none            - no response_format: the labeler thinks (reasoning is
-#                     split server-side), parse_json_object tolerates fences
-#                     and prose
-#   grammar         - GBNF via schema_to_grammar in the request-level
-#                     "grammar" field: guaranteed-valid JSON
-#   response_format - OpenAI json_schema (llama.cpp and other servers)
-# response_format failed on this model family, so .env.example ships grammar.
-STRUCTURED_OUTPUT = os.environ.get("STRUCTURED_OUTPUT", "response_format")
-if STRUCTURED_OUTPUT not in {"none", "grammar", "response_format"}:
-    raise SystemExit(f"STRUCTURED_OUTPUT must be none|grammar|response_format, "
-                     f"got {STRUCTURED_OUTPUT!r}")
-
 # Answerer thinking-loop watchdog: abort a degenerate pre-content reasoning
 # loop, retry once with an anti-repetition nudge. LOOP_GUARD=0 disables.
 LOOP_GUARD = os.environ.get("LOOP_GUARD", "1") not in {"0", "false", "no"}

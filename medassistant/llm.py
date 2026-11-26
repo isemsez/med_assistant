@@ -207,27 +207,17 @@ def chat(endpoint, messages, temperature=0.0, max_tokens=2048,
     """Non-streaming completion -> content string."""
     kw = {"messages": messages, "temperature": temperature, "max_tokens": max_tokens}
     if json_schema is not None:
-        if config.STRUCTURED_OUTPUT == "grammar":
-            # llama.cpp grammar mode: schema -> GBNF in the request-level
-            # "grammar" field (user grammars skip the buggy autoparser
-            # prefill; see schema_to_grammar). Falls back to response_format
-            # when the schema uses constructs the converter does not cover.
-            try:
-                kw["grammar"] = schema_to_grammar(json_schema)
-            except ValueError:
-                kw["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {"name": "out", "schema": json_schema,
-                                    "strict": True},
-                }
-        elif config.STRUCTURED_OUTPUT == "response_format":
+        # Grammar mode: schema -> GBNF in the request-level "grammar" field.
+        # Falls back to response_format when the schema uses constructs the
+        # converter does not cover.
+        try:
+            kw["grammar"] = schema_to_grammar(json_schema)
+        except ValueError:
             kw["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": "out", "schema": json_schema,
                                 "strict": True},
             }
-        # STRUCTURED_OUTPUT=none: no response_format, no grammar — the
-        # labeler thinks and llm.parse_json_object extracts the object
     elif json_mode:
         kw["response_format"] = {"type": "json_object"}
     url = f"{endpoint['base_url']}/chat/completions"
