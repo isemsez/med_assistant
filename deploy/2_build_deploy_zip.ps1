@@ -12,14 +12,13 @@ $ErrorActionPreference = 'Stop'
 $FileAttributeHidden = 0x2
 $FileAttributeDirectory = 0x10
 
-# --- build mutex (owner review 2026-11-13) -------------------------------------
-# The 2026-10-28 truncated zip was TWO concurrent builds sharing the fixed
-# staging root and zip path. The guards added that day (disk space,
-# post-write integrity) are per-build and after-the-fact: build B's staging
-# wipe or zip overwrite can still destroy build A's VERIFIED artifact after
-# A passed its own checks. One build at a time, machine-wide. A crashed
-# holder abandons the mutex — ownership transfers on the next WaitOne
-# (AbandonedMutexException), so a dead build never wedges the machine.
+# --- build mutex (owner review) -----------------------------------------------
+# Two concurrent builds share the fixed staging root and zip path, and the
+# per-build guards below run after the fact: build B's staging wipe or zip
+# overwrite can still destroy build A's VERIFIED artifact after A passed its
+# own checks. One build at a time, machine-wide. A crashed holder abandons
+# the mutex — ownership transfers on the next WaitOne (AbandonedMutexException),
+# so a dead build never wedges the machine.
 $BuildMutex = New-Object System.Threading.Mutex($false,
     'Local\med_assistant_build_deploy_zip')
 $MutexAcquired = $false
@@ -69,9 +68,8 @@ if (Test-Path -LiteralPath $StagingRoot) {
 Write-Host ""
 New-Item -ItemType Directory -Force -Path $StagingApp | Out-Null
 
-# --- data\ whitelist guard (owner decision 2026-10-18) -----------------------
-# A stray screen recording had landed in data/ (gone by 2026-11-26, its
-# $DataLocalOnly allowance with it); never ship anything but the whitelist.
+# --- data\ whitelist guard (owner decision) -----------------------------------
+# Never ship anything but the whitelist: stray files do land in data/.
 # sessions.sqlite, backups\, logs\ are runtime artifacts.
 $DataWhitelist = @(
     'docs_meta.json',
@@ -86,7 +84,7 @@ $DataWhitelist = @(
 # in the dev tree but are never staged. Anything outside both lists is a stray
 # file the whitelist copy would silently ignore — fail loudly instead.
 # select_cache.yaml: the machine-written pair-verdict select cache with the
-# owner's 👎/👍 revisions (2026-10-26) — per-machine state, like sessions.sqlite.
+# owner's 👎/👍 revisions — per-machine state, like sessions.sqlite.
 $DataLocalOnly = @(
     'backups',
     'sessions.sqlite',
@@ -216,9 +214,7 @@ $AppModules = @(
     'regression.py','select_cache.py','stats.py','store.py'
 )
 # A module missing from this list ships a zip that crashes at startup with
-# ModuleNotFoundError (2026-10-28: select_cache.py — pipeline.py imported it,
-# the module itself was not whitelisted, the deployed copy in Downloads died
-# in lifespan _wire) — fail the build on any .py the whitelist would drop.
+# ModuleNotFoundError — fail the build on any .py the whitelist would drop.
 $BadMod = Get-ChildItem -LiteralPath $AppSrc -Filter '*.py' -File |
     Where-Object { -not ($_.Name -in $AppModules) }
 if ($BadMod) {
@@ -302,11 +298,10 @@ foreach ($f in $HideFiles) {
 }
 
 # --- disk-space guard ----------------------------------------------------------
-# 2026-10-28: two builds ran concurrently (staging ~7 GB + zip ~5.5 GB each)
-# and the second zip write died on a full disk at 1.65 GB — a truncated file
-# that still looked like a normal artifact and got extracted over a live
-# deploy. The zip can never exceed the staged bytes (compression), so require
-# staging + 2 GB headroom on the TARGET drive before writing anything.
+# The zip can never exceed the staged bytes (compression), so require staging
+# + 2 GB headroom on the TARGET drive before writing anything — a zip write
+# that dies on a full disk leaves a truncated file that still looks like a
+# normal artifact.
 $StagedBytes = (Get-ChildItem -LiteralPath $StagingApp -Recurse -File -Force |
     Measure-Object -Sum Length).Sum
 $ZipDrive = [System.IO.DriveInfo]::new((Split-Path -Qualifier $ZipPath))
@@ -333,8 +328,7 @@ $ZipSw.Stop()
 Write-Host "Zip written in $([math]::Round($ZipSw.Elapsed.TotalSeconds, 1)) s."
 
 # --- zip integrity check --------------------------------------------------------
-# A zip write that dies mid-way (disk full, 2026-10-28: truncated 1.65 GB
-# artifact extracted over a live deploy) loses its central directory — the
+# A zip write that dies mid-way (disk full) loses its central directory — the
 # file fails to OPEN, not to extract, so opening read-mode and counting file
 # entries catches it while staging is still around for diagnosis. Entry name
 # separators differ by PowerShell generation ('/' on .NET 8, '\' on .NET

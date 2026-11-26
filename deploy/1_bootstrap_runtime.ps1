@@ -14,9 +14,9 @@
     it. Network access to python.org and PyPI is required. Target machine is
     offline by design — python\ is baked into the zip once here.
 
-    Both downloads are sha256-verified against deploy/cpython-pin.txt (owner
-    review 2026-11-13) — the interpreter baked into every deploy zip must not
-    come from an unverified fetch (same pattern as llamacpp-pin/bge-pin).
+    Both downloads are sha256-verified against deploy/cpython-pin.txt — the
+    interpreter baked into every deploy zip must not come from an unverified
+    fetch (same pattern as llamacpp-pin/bge-pin).
 
 .PARAMETER Target
     Destination directory for the runtime. Defaults to <repo>\python. Refuses
@@ -84,7 +84,7 @@ if (Test-Path -LiteralPath $Target) {
 New-Item -ItemType Directory -Force -Path $Target | Out-Null
 New-Item -ItemType Directory -Force -Path $TempRoot | Out-Null
 
-# --- pin verification (owner review 2026-11-13) --------------------------------
+# --- pin verification (owner review) ------------------------------------------
 # The interpreter and get-pip.py are baked into every deploy zip — a corrupted
 # or substituted download must not ship to the doctor's machine. sha256 (+size)
 # verified against deploy\cpython-pin.txt BEFORE use, same pattern as
