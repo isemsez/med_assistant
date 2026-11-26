@@ -1,30 +1,26 @@
-"""Persistent pair-verdict select cache (owner decision 2026-10-26).
+"""Persistent pair-verdict select cache.
 
 The selector's judgment per (disease, audience bucket) -> guideline id is
-frozen as a RIGHT/WRONG pair verdict in data/select_cache.yaml and reused
-on later turns with the same disease: the live log showed 81% of select
-group runs (87% of select seconds, ~77 of ~88 minutes across 29 real web
-sessions) were exact (session, disease) repeats, and the 4B selector is
-unstable on them — the same disease attached different pdf sets on
-consecutive turns («инфаркт миокарда»: [153_2,154_4,155_2] then
-[155_2,157_5,408_2] then [157_5]) and every repeat re-rolled the
-select-loop coin flip. A cached verdict freezes the first healthy outcome
-and makes follow-ups instant and consistent.
+frozen as a RIGHT/WRONG pair verdict in data/select_cache.yaml and reused on
+later turns with the same disease. Motivation: 81% of select calls were exact
+(session, disease) repeats and the 4B selector is unstable on them — the
+same disease attached different pdf sets on consecutive turns, and every
+repeat re-rolled the select-loop risk. A cached verdict freezes the first
+healthy outcome and makes follow-ups instant and consistent.
 
-Verdict semantics (owner model): `right` — the pair's guideline attaches
-normally in the appendix; `wrong` — it does not attach and renders grayed
-inside the existing «отфильтрованные» collapsible (still visible, still
-clickable, still revisable). Human revision (the row buttons): 👎 negates
-the pair's CURRENT verdict (toggle right<->wrong), 👍 — shown only while a
-pair was never revised — confirms the machine's verdict; any click marks
-the pair human-revised (only 👎 remains afterwards), and a human revision
-is never overwritten by machine writes.
+Verdict semantics: `right` — the pair's guideline attaches normally in the
+appendix; `wrong` — it does not attach and renders grayed inside the
+«отфильтрованные» collapsible (still visible, still clickable, still
+revisable). Human revision (the row buttons): 👎 negates the pair's CURRENT
+verdict (toggle right<->wrong); 👍 — shown only while a pair was never
+revised — confirms the machine's verdict. Any click marks the pair
+human-revised (only 👎 remains afterwards), and a human revision is never
+overwritten by machine writes.
 
-The file is human-readable/hand-editable yaml like drug_aliases.yaml but,
-unlike it, machine-written; it is local runtime state (never shipped in
-the deploy zip) stamped with docs_meta_sha1 — a refreshed register
-invalidates every verdict (ids may have shifted meaning) and the cache
-rebuilds through use.
+The file is hand-editable yaml like drug_aliases.yaml but, unlike it,
+machine-written. It is local runtime state (never shipped in the deploy zip)
+stamped with docs_meta_sha1: a refreshed register invalidates every verdict
+(ids may have shifted meaning) and the cache rebuilds through use.
 """
 
 import threading
@@ -133,12 +129,11 @@ class SelectCache:
             return dict(entry)
 
     def forget(self, disease, bucket, code_version):
-        """↻ (owner decision 2026-10-26 evening, replacing the whole-bucket
-        drop): remove ONE pair's verdict — the pair becomes unknown again
-        and the next turn's live selector re-judges exactly it (partial
-        coverage: cached pairs keep their verdicts, only the unknowns are
-        judged). Machine or human, it goes the same way — the owner asked
-        for the re-judge. Returns True when an entry was removed."""
+        """Remove ONE pair's verdict — not the whole bucket (owner decision):
+        the pair becomes unknown again and the next turn's live selector
+        re-judges exactly it, while the cached pairs keep their verdicts.
+        Machine or human, it goes the same way. Returns True when an entry
+        was removed."""
         with self._lock:
             key = norm_disease(disease)
             buckets = self._entries.get(key)

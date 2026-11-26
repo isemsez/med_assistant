@@ -1,23 +1,16 @@
-"""Answerer thinking-loop watchdog (owner decision 2026-10-06; redefined
-2026-10-14 after a false abort).
+"""Answerer thinking-loop watchdog.
 
-medgemma's reasoning occasionally collapses into a tail-spin: the SAME
-unit (word, phrase, sentence) is emitted back-to-back until the token
-budget is exhausted — minutes of pegged CPU and a blocked composer. The
-guard watches the pre-content reasoning stream and trips only on such
-CONSECUTIVE repetition.
+The 4B's reasoning occasionally collapses into a tail-spin: the SAME unit
+(word, phrase, sentence) is emitted back-to-back until the token budget is
+exhausted — minutes of pegged CPU and a blocked composer. The guard watches
+the pre-content reasoning stream and trips only on such CONSECUTIVE
+repetition. Scattered repeats are not loops: a detector that counted the
+recent tail anywhere inside the window also fired on legitimate enumerations
+whose items shared a long suffix (the card's own example answers recurred
+across different questions the model was listing), aborting a healthy stream.
 
-The first version counted occurrences of the recent tail anywhere inside
-the window; that also fired on legitimately generated enumerations whose
-items merely shared a long suffix — the card's own example answers
-("…назначено лизиноприл 10 мг утром и изосорбида мононитрат 20 мг 2 раза
-в сутки.") recurred across DIFFERENT questions the model was listing,
-aborting a healthy stream (owner report 2026-10-14). Scattered repeats
-are not loops; only a unit repeated verbatim back-to-back is.
-
-Abort is done by the caller (llm.chat_stream): raising out of the
-    httpx.stream context closes the connection, which cancels llama-server
-generation.
+The caller (llm.chat_stream) does the abort: raising out of the httpx.stream
+context closes the connection, which cancels llama-server generation.
 """
 
 
@@ -70,7 +63,7 @@ class LoopGuard:
     @property
     def tail(self):
         """Last `tail_chars` chars of everything fed — the looped thinking
-        survives whole for the audit `tail` field (2026-10-24; had been
-        dead code before). Bounded independently of `window_chars`, so a
-        wider tail than the detection window still works."""
+        survives whole for the audit `tail` field. Bounded independently of
+        `window_chars`, so a wider tail than the detection window still
+        works."""
         return self._tail
