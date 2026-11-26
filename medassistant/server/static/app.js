@@ -8,11 +8,11 @@ let loadPromise = Promise.resolve();
 // while it streams, the store holds at most the question (the assistant
 // row with its reasoning lands only when the answer completes).
 let activeStream = null;
-// Stop control (owner decision 2026-10-15): while the answerer generates,
-// #send morphs into «Стоп» (Esc works too); a click POSTs
-// /api/sessions/{id}/stop — the server drops the llama-server connection, deletes
-// the turn's rows and ends the stream with a `stopped` event, which puts
-// the question back into the composer for editing. Answerer phase only.
+// Stop control (owner decision): while the answerer generates, #send
+// morphs into «Стоп» (Esc works too); a click POSTs
+// /api/sessions/{id}/stop — the server drops the llama-server connection,
+// deletes the turn's rows and ends the stream with a `stopped` event, which
+// puts the question back into the composer for editing. Answerer phase only.
 let stopping = false; // stop clicked for the in-flight turn (one shot)
 let sendSeq = 0; // guards composer state when streams overlap (send during appendix)
 
@@ -108,9 +108,9 @@ function msgNode(role, text, mid, kind, pdfStr) {
     : (kind === "pdf" ? "Подбор pdf" : "Medgemma");
   div.innerHTML = `<div class="who">${who}</div>
     <div class="body"></div>`;
-  // pdfPayload(text) is the LEGACY fallback: the messages endpoint now
-  // ships the server-parsed pdf_payload (split_pdf_prefix is the single
-  // authority for the pdf-token grammar — owner review 2026-11-13)
+  // pdfPayload(text) is the LEGACY fallback: the messages endpoint ships
+  // the server-parsed pdf_payload (split_pdf_prefix is the single authority
+  // for the pdf-token grammar)
   div.querySelector(".body").innerHTML = fmt(
     role === "user" && kind === "pdf"
       ? `«${(pdfStr != null ? pdfStr : pdfPayload(text)) || text}»` : text);
@@ -140,24 +140,23 @@ function noteNode(text, isError, anchor) {
 // (labeler 2 is fallible — nothing is lost irrecoverably). A single
 // filtered-out entry is shown directly, no toggle.
 //
-// Pair-verdict revision (owner decision 2026-10-26): every row carries 👎 —
-// it NEGATES the pair's current verdict (toggle: attached <-> grayed, the
-// pair moves between the normal list and the «отфильтрованные» zone) — and
-// 👍 only while the pair was never human-revised (it confirms the machine's
+// Pair-verdict revision (owner decision): every row carries 👎 — it NEGATES
+// the pair's current verdict (toggle: attached <-> grayed, the pair moves
+// between the normal list and the «отфильтрованные» zone) — and 👍 only
+// while the pair was never human-revised (it confirms the machine's
 // verdict; after any click only 👎 remains). The CURRENT verdicts map
 // (GET /api/verdicts) decides each row's zone and button set, so a
 // revision is visible on old turns too; the stored payload is never
 // rewritten — history stays as it shipped, the cache changes the future.
-// The «· из кэша» control (owner decision 2026-10-26 evening; text beat a
-// ↻ glyph) forgets ONE pair: its verdict is
-// removed and the next question's live selector re-judges exactly it,
-// every other pair of the disease keeps its verdict.
+// The «· из кэша» control forgets ONE pair: its verdict is removed and the
+// next question's live selector re-judges exactly it, every other pair of
+// the disease keeps its verdict.
 const verdictState = { entries: null, forgotten: new Set() };
 
 function normDisease(d) {
-  // LEGACY FALLBACK ONLY (owner review 2026-11-13): appendix rows now ship
-  // the server's own cache_key (select_cache.norm_disease); this JS copy
-  // exists solely for stored payloads created before that change
+  // LEGACY FALLBACK ONLY: appendix rows now ship the server's own
+  // cache_key (select_cache.norm_disease); this JS copy exists solely for
+  // stored payloads created before that change
   return d.trim().toLowerCase().replace(/ё/g, "е");
 }
 
@@ -332,10 +331,10 @@ async function reviseVerdict(span, action, wrap, payload, anchor) {
   }
 }
 
-// МНН grounding block under the question bubble (owner decision
-// 2026-10-13): ONE renderer for both the live `drug_map` SSE event and the
-// stored history (user rows carry m.drug_map) — a visible .sources-style
-// block that persists across reloads.
+// МНН grounding block under the question bubble: ONE renderer for both the
+// live `drug_map` SSE event and the stored history (user rows carry
+// m.drug_map) — a visible .sources-style block that persists across
+// reloads.
 function renderDrugMap(matches, anchor) {
   const wrap = document.createElement("div");
   wrap.className = "sources drug";
@@ -396,8 +395,8 @@ async function loadSession(id) {
           // rendered with fmt() so markdown emphasis matches the answer
           const t = makeThinkingBlock(node);
           // legacy stored reasoning carries the stray leading marker —
-          // " thought\n" (llama-server rows before the 2026-10-25 strip fix)
-          // or bare "thought\n" (Ollama era)
+          // " thought\n" or bare "thought\n" (rows written by older
+          // versions)
           t.body.innerHTML = fmt(m.reasoning.replace(/^ ?thought\n/, ""));
         }
         if (m.appendix) renderAppendix(m.appendix, node);
@@ -447,22 +446,22 @@ function nearBottom() {
 
 // ---------- patient card (per-question prompt context; never persisted) ----------
 
-// ONE toggle button (owner decision 2026-10-07): OFF — «Карта пациента»,
-// click opens the picker with the pinned (last used) name highlighted;
-// ON — shows the patient name, click detaches it (the name stays pinned
-// to the page session). While ON every non-pdf question carries the card.
-// In-memory only: a reload clears everything; the card travels in the
-// chat request, never in the stored text.
+// ONE toggle button (owner decision): OFF — «Карта пациента», click opens
+// the picker with the pinned (last used) name highlighted; ON — shows the
+// patient name, click detaches it (the name stays pinned to the page
+// session). While ON every non-pdf question carries the card. In-memory
+// only: a reload clears everything; the card travels in the chat request,
+// never in the stored text.
 const cardState = { card: null, pinned: null }; // card: attached; pinned: last used
 
 function setCard(card) {
   cardState.card = card;
   if (card) {
     cardState.pinned = card;
-    // pin immediately on pick (owner decision 2026-10-07): the preselection
-    // must survive session switches even when no question was sent; the
-    // send path re-pins as a safety net. Best-effort — no session yet means
-    // the pin simply lives in memory until the first send.
+    // pin immediately on pick (owner decision): the preselection must
+    // survive session switches even when no question was sent; the send
+    // path re-pins as a safety net. Best-effort — no session yet means the
+    // pin simply lives in memory until the first send.
     if (state.current != null) {
       api(`/api/sessions/${state.current}/card`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -480,8 +479,8 @@ function setCard(card) {
         : "Карта пациента");
 }
 
-// a chat-session switch clears the card entirely (owner decision
-// 2026-10-07): both the attached card and the pinned name are per-session
+// a chat-session switch clears the card entirely (owner decision): both
+// the attached card and the pinned name are per-session
 function resetCardState() {
   cardState.pinned = null;
   setCard(null);
@@ -562,10 +561,10 @@ function makeThinkingBlock(asst) {
   };
 }
 
-// Elapsed readout under the stop label (owner request 2026-10-17): ticks
-// from the send while the turn runs («Останавливаю…» included), then freezes
-// and lingers 5 s over «Отправить» fading out. Animation (not transition)
-// so a fresh start snaps back to full opacity with nothing to cancel.
+// Elapsed readout under the stop label (owner request): ticks from the
+// send while the turn runs («Останавливаю…» included), then freezes and
+// lingers 5 s over «Отправить» fading out. Animation (not transition) so
+// a fresh start snaps back to full opacity with nothing to cancel.
 let elapsedT0 = 0;
 let elapsedInt = null;
 let elapsedHideT = null;
@@ -658,14 +657,12 @@ async function send(question) {
   // and only while the view is at the bottom (nearBottom): scrolling up
   // pauses the follow until the physician returns to the bottom
   const autoScroll = () => { if (wrap.isConnected && nearBottom()) scrollDown(); };
-  // Follow around a DOM mutation (owner rule 2026-10-26): the follow decision
-  // is the PRE-mutation position, not the post-mutation one. A stage event
-  // can add more than the nearBottom threshold in one block — the candidates
-  // list is 120-160px — and checking after the insert broke the follow
-  // exactly there: the «Кандидаты pdf…» block and the status line below it
-  // stayed under the fold for the rest of the turn while the answer stream
-  // had followed fine (token deltas fit inside the threshold). Manual
-  // scrolling up still pauses the follow; it resumes at the bottom.
+  // Follow around a DOM mutation (owner rule): the follow decision is the
+  // PRE-mutation position, not the post-mutation one. A stage event can add
+  // more than the nearBottom threshold in one block — the candidates list
+  // is 120-160px — and checking after the insert broke the follow exactly
+  // there, leaving the candidates block and the status line under the fold.
+  // Manual scrolling up still pauses the follow; it resumes at the bottom.
   const followScroll = (mutate) => {
     const on = wrap.isConnected && nearBottom();
     mutate();
@@ -701,16 +698,13 @@ async function send(question) {
     const render = () => followScroll(() => {
       body.innerHTML = fmt(answer) + (cursorOn ? `<span class="cursor">▍</span>` : "");
     });
-    // Streaming paint (owner review 2026-11-13): token/reasoning deltas used
-    // to re-run fmt() over the WHOLE accumulated text and replace the whole
-    // block's innerHTML per event — quadratic per turn, with two forced
-    // layouts (nearBottom + scrollDown) per token, visible as paint lag on a
-    // laptop already saturated by llama.cpp. Deltas now accumulate in plain
-    // strings and ONE requestAnimationFrame repaints both blocks at most once
-    // per frame: the formatted live view is unchanged (fmt still runs per
-    // paint over the full text, but at frame rate, not event rate), and
-    // done/error/stream-end still paint synchronously after cancelling any
-    // pending frame.
+    // Streaming paint (owner review): token/reasoning deltas accumulate in
+    // plain strings and ONE requestAnimationFrame repaints both blocks at
+    // most once per frame — re-running fmt() and replacing innerHTML per
+    // event was quadratic per turn, with two forced layouts per token.
+    // The formatted live view is unchanged (fmt still runs per paint over
+    // the full text, at frame rate, not event rate); done/error/stream-end
+    // still paint synchronously after cancelling any pending frame.
     let rafPending = 0;
     const paint = () => {
       rafPending = 0;
@@ -751,12 +745,11 @@ async function send(question) {
       followScroll(() => {
         const candWrap = document.createElement("div");
         candWrap.className = "sources provisional";
-        // Decided pairs arrive in their decided state (owner catch
-        // 2026-10-26 evening): a cached WRONG verdict — the doctor's 👎 or
-        // an earlier filter — grays out right here for the whole select
-        // cycle instead of pretending to be reconsidered; a cached RIGHT
-        // pair is already attaching; only the unmarked rows are actually
-        // being filtered
+        // Decided pairs arrive in their decided state: a cached WRONG
+        // verdict — the doctor's 👎 or an earlier filter — grays out right
+        // here for the whole select cycle instead of pretending to be
+        // reconsidered; a cached RIGHT pair is already attaching; only the
+        // unmarked rows are actually being filtered
         const items = (cards || []).map((c) => {
           const decided = c.verdict === "wrong" ? " filtered"
             : c.verdict === "right" ? " cand-ok" : "";
@@ -852,9 +845,9 @@ async function send(question) {
             renderAppendix(data, anchor);
           });
         } else if (ev.event === "stopped") {
-          // undo the send (owner decision 2026-10-15): the server deleted the
-          // turn's rows; drop the live wrapper and put the question back into
-          // the composer — but only when this turn is the one on screen (a
+          // undo the send (owner decision): the server deleted the turn's
+          // rows; drop the live wrapper and put the question back into the
+          // composer — but only when this turn is the one on screen (a
           // background stream in another session must not clobber the input)
           gotStopped = true;
           stopping = false;
@@ -908,12 +901,11 @@ async function send(question) {
 
 // ---------- boot ----------
 
-// A stale cached index.html must not wedge the composer (session 84,
-// 2026-10-17): the server's no-cache revalidation covered .js/.css but
-// not .html, so a reload paired fresh app.js with the old flat button —
-// setSendMode's .label lookup threw before send()'s try block and busy
-// stuck on (question eaten, no nodes, no fetch). Rebuild the structure
-// here so the spans always exist, whatever markup the browser cached.
+// A stale cached index.html must not wedge the composer: a reload can pair
+// fresh app.js with old markup, and setSendMode's .label lookup threw
+// before send()'s try block — busy stuck on, the question eaten. Rebuild
+// the structure here so the spans always exist, whatever markup the
+// browser cached.
 (function ensureSendParts() {
   const btn = $("#send");
   if (btn.querySelector(".label")) return;

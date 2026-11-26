@@ -59,8 +59,8 @@ details.thinking .think-body {
   color: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 
-/* МНН grounding block under the question bubble (2026-10-13): a
-   .sources-style card with its own accent, persisted across reloads */
+/* МНН grounding block under the question bubble: a .sources-style card
+   with its own accent, persisted across reloads */
 .sources.drug { background: #eef3fa; border-color: #c9d9ea; padding: 4px 14px; }
 .sources.drug ul { margin: 0; padding-left: 0; list-style: none; }
 .sources.drug li { margin: 2px 0; }
@@ -80,22 +80,22 @@ details.thinking .think-body {
 .sources .cand-toggle:hover { color: var(--accent); }
 .sources .filtered a { color: var(--muted); }
 .sources .filtered { color: var(--muted); }
-/* provisional candidates: decided pairs ship in their decided state
-   (2026-10-26) — wrong-verdict rows gray at once, cached-right rows get a
-   quiet marker; only unmarked rows are actually being filtered */
+/* provisional candidates: decided pairs ship in their decided state —
+   wrong-verdict rows gray at once, cached-right rows get a quiet marker;
+   only unmarked rows are actually being filtered */
 .sources .cand-note { color: var(--muted); font-size: 12px; }
 .sources li.cand-ok > a { color: var(--ink); }
-/* pair-verdict revision buttons (owner decision 2026-10-26): 👎 negates
-   the pair's current verdict (toggle attached/grayed), 👍 — never-revised
-   pairs only — confirms it. Subtle at rest, full contrast on hover */
+/* pair-verdict revision buttons: 👎 negates the pair's current verdict
+   (toggle attached/grayed), 👍 — never-revised pairs only — confirms it.
+   Subtle at rest, full contrast on hover */
 .sources .vd { white-space: nowrap; }
 .sources .vd-btn { border: 0; background: none; padding: 0 2px; cursor: pointer;
   font: inherit; font-size: 12px; line-height: 1; color: var(--muted);
   opacity: 0.45; }
 .sources li:hover .vd-btn { opacity: 0.85; }
 .sources .vd-btn:hover { opacity: 1; }
-/* the per-pair forget control reads as byline text, not an icon button
-   (owner request 2026-10-26 evening: «из кэша» beat the ↻ glyph) */
+/* the per-pair forget control («· из кэша») reads as byline text, not an
+   icon button */
 .sources .vd-btn.cachetag { font-size: 12.5px; opacity: 0.8;
   text-decoration: underline dotted; }
 /* provisional candidate list: end-result look (not a warning note), dashed
@@ -116,17 +116,17 @@ details.thinking .think-body {
   border-radius: 10px; padding: 10px 18px; font: inherit; cursor: pointer; }
 .btn-primary:disabled { opacity: 0.5; cursor: default; }
 /* the send button doubles as the stop control while the answerer generates
-   (owner decision 2026-10-15; neutral panel style, owner request 2026-10-16):
-   it is an undo of the send, not a destructive action — the outline is an
-   inset box-shadow so the button does not shift size when it morphs */
+   (owner decision; neutral panel style — owner request): it is an undo of
+   the send, not a destructive action — the outline is an inset box-shadow
+   so the button does not shift size when it morphs */
 #send.stop { background: var(--panel); color: var(--muted);
   box-shadow: inset 0 0 0 1px #c9d3dc; }
 #send.stop:not(:disabled):hover { background: #eef2f6; color: var(--ink); }
-/* elapsed readout inside the send/stop button (owner request 2026-10-17):
-   a small second line under the label — ticks under «Стоп» while the turn
-   runs, then lingers 5 s under «Отправить» fading out. The button is a
-   centered flex column so the label never shifts when the line appears or
-   hides; tabular numerals stop the digits jittering each second */
+/* elapsed readout inside the send/stop button (owner request): a small
+   second line under the label — ticks under «Стоп» while the turn runs,
+   then lingers 5 s under «Отправить» fading out. The button is a centered
+   flex column so the label never shifts when the line appears or hides;
+   tabular numerals stop the digits jittering each second */
 #send { display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 1px; }
 #send .timer { font-size: 11px; line-height: 1.2; opacity: 0.75;
@@ -134,10 +134,10 @@ details.thinking .think-body {
 #send .timer.fading { animation: send-timer-fade 5s linear forwards; }
 @keyframes send-timer-fade { to { opacity: 0; } }
 
-/* patient-card toggle (owner decision 2026-10-07): ONE composer button —
-   OFF «Карта пациента» opens the picker (pinned name highlighted); ON
-   shows the name, click detaches (the name stays pinned to the page).
-   State is per-page only — nothing about the card is ever persisted */
+/* patient-card toggle (owner decision): ONE composer button — OFF
+   «Карта пациента» opens the picker (pinned name highlighted); ON shows
+   the name, click detaches (the name stays pinned to the page). State is
+   per-page only — nothing about the card is ever persisted */
 #composer-area { position: relative; }
 #card-btn { background: var(--panel); color: var(--ink); border: 1px solid #c9d3dc;
   border-radius: 10px; padding: 10px 14px; font: inherit; cursor: pointer;

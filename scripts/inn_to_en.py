@@ -24,10 +24,9 @@ The curated data/inn_gloss.yaml (owner truth: standard English for
 substances the WHO list lacks — pharmacopoeia salts etc.) is folded in
 at BUILD time: re-run this script after editing it.
 
-Trust policy (owner decision 2026-10-14): only EXACT rule matches are
-written; the distance-1 tier is reported (--report) but never applied
-(a missing gloss costs nothing; a wrong gloss is the hallucination we
-are fighting).
+Trust policy (owner decision): only EXACT rule matches are written; the
+distance-1 tier is reported (--report) but never applied (a missing gloss
+costs nothing; a wrong gloss is the hallucination we are fighting).
 
     python scripts/inn_to_en.py             # alter + update drugs.sqlite
     python scripts/inn_to_en.py --report    # stats only, no writes
