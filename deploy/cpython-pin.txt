@@ -1,4 +1,4 @@
-# Pinned downloads for 1_bootstrap_runtime.ps1 (owner review 2026-11-13):
+# Pinned downloads for 1_bootstrap_runtime.ps1 (owner review):
 # the CPython embeddable interpreter and get-pip.py are baked into every
 # deploy zip, so a corrupted or substituted download ships straight to the
 # doctor's machine — same pin-and-verify pattern as llamacpp-pin/bge-pin.

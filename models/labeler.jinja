@@ -1,24 +1,17 @@
-{# Labeler chat template for llama-server (port of the Ollama medgemma-labeler
-   modelfile TEMPLATE, owner decision 2026-10-18: llama.cpp backend).
+{# Labeler chat template for llama-server.
 
-   Render rules, replicating what Ollama produced for the app's real
-   payloads ([system, user] labeler calls; verified token-for-token against
-   Ollama /api/generate context captures):
+   Render rules (for the app's [system, user] labeler calls):
    - first user turn: "<start_of_turn>user" + system + "\n" + content
-     (system only when non-empty; no newline after "user" - Ollama's Go
-     template {{- trimmed it)
+     (system only when non-empty; no newline after "user")
    - later user turns: "<start_of_turn>user" + content (glued)
    - assistant turns: "<start_of_turn>model\n" + content
 
-   THINKING (byte-exact with Ollama): the suffix keeps the original closed
+   THINKING: the generation suffix keeps the closed
    "<think>\n\n</think>\n\n\n" block. The model briefly re-opens <think> in
-   its output (a dozen-ish tokens before the answer - this is exactly what
-   production did: Ollama's parser split the re-opened tags, the labeler's
-   128-200 token budgets covered thinking + JSON). --reasoning-format
-   deepseek performs the same split here; the guarded branches below signal
-   think-capability to llama.cpp's probes (inputs the app never sends). A
-   pre-opened think suffix was measured to make the labeler reason at essay
-   length (700+ tokens, empty content at budget) - rejected 2026-10-18.
+   its output (a dozen-ish tokens before the answer; the labeler's token
+   budgets cover thinking + JSON). --reasoning-format deepseek performs the
+   same split here. A pre-opened think suffix makes the labeler reason at
+   essay length (700+ tokens, empty content at budget) - REJECTED.
 
    The two guarded branches below serve llama.cpp's think-capability probes
    (a synthetic assistant message with reasoning_content; a render with

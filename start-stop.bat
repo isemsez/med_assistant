@@ -7,7 +7,7 @@ if not exist "%~dp0python\python.exe" (
     pause
     exit /b 1
 )
-rem The launcher owns the no-auto-close-on-error guarantee (2026-10-07);
+rem The launcher owns the no-auto-close-on-error guarantee ;
 rem this guard only covers the "launcher itself never started" case.
 call "%~dp0launcher\hide_coding_dirs.bat" >nul 2>&1
 "%~dp0python\python.exe" -m medassistant.launcher %*
