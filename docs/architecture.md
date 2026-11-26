@@ -521,6 +521,14 @@ or pipeline steps.
   nothing started per question. GPU policy: dGPU-only with system-default layer
   offload; iGPU-only or no GPU → `-ngl 0` pure CPU (`--force-cpu`/`--force-gpu`
   overrides).
+- **Why answerer and labeler are two processes:** not a GPU/CPU split (the
+  launcher picks ONE backend for the whole stack). A chat template binds per
+  process — llama.cpp has no per-request template on `/chat/completions`,
+  and the roles need different byte-exact prompt tails (think-open vs
+  pre-closed `think`). Two processes also let the background appendix of
+  one turn overlap the next turn's answerer stream (they never queue behind
+  each other), and on CPU both mmap the same GGUF, so the second instance
+  costs ≈ KV cache only.
 - **Multi-turn:** each question carries the conversation history to the
   answerer (doctors ask follow-ups). The appendix is computed per reply
   from its **question + answer** — the question carries the disease name
