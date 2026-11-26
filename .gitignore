@@ -19,7 +19,6 @@ data/backups/
 logs/
 .pytest_cache/
 .idea/
-/.kilo/kilo.jsonc
 .*/plans/
 models/*.gguf
 python/

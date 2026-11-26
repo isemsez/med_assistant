@@ -2,7 +2,7 @@
 
 Medical reference assistant for Russian physicians — answer-first pipeline with a
 post-hoc guideline verification appendix. The authoritative design is
-[`.kilo/architecture.md`](.kilo/architecture.md); this README is the runbook.
+[`docs/architecture.md`](docs/architecture.md); this README is the runbook.
 
 Pipeline: ANSWERER (plain medical model, guideline-blind) → LABELER call 1
 (diseases as JSON; answer-anchored, the bare question analyzed only as a

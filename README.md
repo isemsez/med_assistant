@@ -264,5 +264,5 @@ scripts/          одноразовые утилиты: strip_vision_gguf.py, g
 models/           chat-шаблоны answerer.jinja / labeler.jinja (GGUF не в git)
 data/             docs_meta.json, patient_cards, словари (см. Data sources)
 tests/            435 оффлайн-тестов + goldens.jsonl (живая регрессия)
-.kilo/            architecture.md — авторитетное описание архитектуры
+docs/             architecture.md — авторитетное описание архитектуры; examples/ — примеры для проверки руками
 ```
