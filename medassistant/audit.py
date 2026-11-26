@@ -36,10 +36,6 @@ def utc_ts():
     return datetime.datetime.now().strftime(TS_FMT)
 
 
-# back-compat alias for older imports
-_ts = utc_ts
-
-
 class Audit:
     def __init__(self, path, max_bytes=None, keep=None):
         self.path = Path(path)
