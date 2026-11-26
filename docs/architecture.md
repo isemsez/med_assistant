@@ -17,15 +17,15 @@ cannot hold deep knowledge of every narrow field and therefore benefits most
 from a broad generalist assistant. Narrow specialists are also served, with
 the caveat that a small generalist model serves their fields shallower.
 
-**Two tiers, one pipeline:**
+**One tier — 4B on an ordinary laptop** (owner decision 2026-10-21: the
+planned 27B tier was pivoted away from):
 
-| Tier | Model | Where |
-|---|---|---|
-| Baseline (today) | `medgemma1.5-4b-q4km-text-only` Q4_K_M | local llama-server (llama.cpp Vulkan build, pinned in `deploy/llamacpp-pin.txt`) |
-| Target (future) | corporate `medgemma:27b-text` | internet API, corporate-hosted |
+| Model | Where |
+|---|---|
+| `medgemma1.5-4b-q4km-text-only` Q4_K_M | local llama-server (llama.cpp Vulkan build, pinned in `deploy/llamacpp-pin.txt`) |
 
-All endpoints are OpenAI-compatible; switching tiers is a `.env` change. The
-pipeline below is identical for both tiers.
+All endpoints are OpenAI-compatible, so another model is a `.env` change
+(`CANDIDATE_*`); the pipeline below does not depend on the tier.
 
 ## 2. Core principle: answer first, anchor after
 
@@ -199,7 +199,7 @@ final answer = raw answer + appendix block (local PDF links only)
   The prompt stays **silent** about footnotes — no negative instruction
   either: the model has no such instinct to suppress, and naming the behavior
   in a negation would only plant it.
-- Today: main Ollama instance, CPU, thinking on, 3072-token budget
+- Today: the answerer llama-server (:8081), thinking on, 3072-token budget
   (raised from 2048 on 2026-10-16: num_predict — not num_ctx — caps output,
   and a verbose thinking phase ate the budget, truncating the answer
   mid-word at exactly 2048 generated tokens).
@@ -211,8 +211,8 @@ final answer = raw answer + appendix block (local PDF links only)
   reasoning delta into a `LoopGuard`; when the rolling
   `LOOP_WINDOW_CHARS` buffer *ends* with a unit of ≥ `LOOP_MIN_UNIT`
   chars repeated `LOOP_REPEATS` times **consecutively**, the request
-  is aborted (`LLMLoopError` raised out of the stream context —
-  closing the connection cancels Ollama generation and frees the CPU).
+  is aborted (`LLMLoopError` raised out of the stream context — closing
+  the connection cancels llama-server generation and frees the CPU).
   Scattered recurring phrases never trip: the first detector counted
   occurrences of the tail anywhere in the window and aborted a healthy
   stream that was merely enumerating the card's example answers
@@ -501,9 +501,9 @@ final answer = raw answer + appendix block (local PDF links only)
 ## 4. Delivery — the chat application
 
 The assistant is delivered as a **chat GUI**: the physician talks to it like
-to any chat assistant — types a question, gets an answer. The two models run
-in the background as services; the physician never sees Ollama, endpoints,
-or pipeline steps.
+to any chat assistant — types a question, gets an answer. The models run
+in the background as llama-server processes; the physician never sees
+endpoints or pipeline steps.
 
 - **Frontend:** chat interface (web app in the browser) with conversation
   history. The answer streams token-by-token as it is generated; the
@@ -530,14 +530,17 @@ or pipeline steps.
   each other), and on CPU both mmap the same GGUF, so the second instance
   costs ≈ KV cache only.
 - **Multi-turn:** each question carries the conversation history to the
-  answerer (doctors ask follow-ups). The appendix is computed per reply
-  from its **question + answer** — the question carries the disease name
-  when the follow-up answer is terse; the selection step filters out
-  diseases the answer did not actually discuss. Every assistant message
-  gets its own links block.
-- **On-prem / scalable:** everything inside the corporate network; the
-  future 27B tier swaps the answerer endpoint via config — the GUI and the
-  rest of the pipeline are unchanged.
+  answerer (doctors ask follow-ups). The appendix is computed per reply and
+  is answer-anchored (see [2]): diseases are extracted from the answer, and
+  the bare question is analyzed only as a fallback when the answer names
+  none — a terse «Да.» to «А при инсульте?» still anchors the asked-about
+  guideline. The question is never analyzed alongside a non-empty answer
+  (near-form duplicates attached the wrong pdf), and a drifted answer is
+  not covered: the doctor re-asks. Every assistant message gets its own
+  links block.
+- **On-prem / scalable:** everything inside the corporate network; a bigger
+  model, if one is ever adopted, is an answerer-endpoint swap via config —
+  the GUI and the rest of the pipeline are unchanged.
 
 ## 5. Failure handling
 
@@ -595,7 +598,7 @@ with partial or faked results; the answer ships with the honest note.
    («Стоп»; Esc works too); under the label a small elapsed-time line ticks
    from the send (seconds, minutes after the first minute) and lingers 5 s
    over «Отправить» fading out (owner request 2026-10-17). A stop drops the
-   HTTP connection to Ollama —
+   HTTP connection to the answerer llama-server —
    generation is cancelled at once, even in the silent prefill window right
    after the send, which is exactly when a wrong question is noticed — and
    undoes the turn: the question row and the partial thinking/answer are
