@@ -70,8 +70,9 @@ Write-Host ""
 New-Item -ItemType Directory -Force -Path $StagingApp | Out-Null
 
 # --- data\ whitelist guard (owner decision 2026-10-18) -----------------------
-# A stray screen recording already sits in data/; never ship anything but the
-# whitelist. sessions.sqlite, backups\, logs\ are runtime artifacts.
+# A stray screen recording had landed in data/ (gone by 2026-11-26, its
+# $DataLocalOnly allowance with it); never ship anything but the whitelist.
+# sessions.sqlite, backups\, logs\ are runtime artifacts.
 $DataWhitelist = @(
     'docs_meta.json',
     'clinrec_minzdrav',
@@ -94,8 +95,7 @@ $DataLocalOnly = @(
     'select_cache.yaml',
     'grls.xlsx',
     'inn_gloss.yaml',
-    'inn_list_en-lat.txt',
-    'Запись 2026-10-17 150627.mp4'
+    'inn_list_en-lat.txt'
 )
 $DataTop = Get-ChildItem -LiteralPath $DataSrc -Force -ErrorAction SilentlyContinue
 $Bad = $DataTop | Where-Object {

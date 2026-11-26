@@ -134,7 +134,7 @@ flowchart LR
   полные сквозные вопросы. Строка красная даже при «изящной деградации»
   (правильные ссылки, но зацикленное рассуждение отбора) — деградация
   должна быть видна, а не скрыта.
-- **Оффлайн-тесты:** `python -m unittest discover -s tests` — 435 тестов,
+- **Оффлайн-тесты:** `python -m unittest discover -s tests` — 457 тестов,
  _endpoint'ы не нужны; CI гоняет их на каждый пуш:
 ![tests](https://github.com/isemsez/med_assistant/actions/workflows/tests.yml/badge.svg)
 - **Хозяйство:** per-boot логи (llama-answerer/labeler/embed + web, хранятся
@@ -198,7 +198,7 @@ python -m medassistant ask --question "pdf ХСН"                 # тольк�
 python -m medassistant ask --question "Что с одышкой?" --card Иванова_МП.амбулаторная_карта.md
 python -m medassistant canary                                   # health + сквозной вопрос
 python -m medassistant regression                               # золотые сценарии
-python -m unittest discover -s tests                            # 435 оффлайн-тестов
+python -m unittest discover -s tests                            # 457 оффлайн-тестов
 ```
 
 ## Деплой на машину врача
@@ -263,6 +263,6 @@ scripts/          одноразовые утилиты: strip_vision_gguf.py, g
                   inn_to_en.py, patch_gguf_kv.py
 models/           chat-шаблоны answerer.jinja / labeler.jinja (GGUF не в git)
 data/             docs_meta.json, patient_cards, словари (см. Data sources)
-tests/            435 оффлайн-тестов + goldens.jsonl (живая регрессия)
+tests/            457 оффлайн-тестов + goldens.jsonl (живая регрессия)
 docs/             architecture.md — авторитетное описание архитектуры; examples/ — примеры для проверки руками
 ```
