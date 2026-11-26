@@ -1,6 +1,5 @@
 """Patient cards (амбулаторные карты) — example-only per-question prompt
-context (architecture.md §9, owner decision 2026-10-06; the full chart as
-the attachable card is the owner decision 2026-10-14).
+context (architecture.md §9).
 
 A card is a hand-made ``*.амбулаторная_карта.md`` file in CARD_DIR. The
 physician picks one in the UI; its text is appended to the answerer's user

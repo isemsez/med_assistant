@@ -110,9 +110,9 @@ def cmd_ask(args):
         print("укажите заболевание после «pdf»", file=sys.stderr)
         raise SystemExit(2)
     if pdf_payload is not None:
-        # manual pdf turn (owner decision 2026-10-04): labeler 1 in direct
-        # mode over the payload, no answerer call; input-only — no context
-        # from the earlier conversation. The card never applies here.
+        # manual pdf turn (owner decision): labeler 1 in direct mode over
+        # the payload, no answerer call; input-only — no context from the
+        # earlier conversation. The card never applies here.
         if args.card:
             print("[карта] для pdf-запроса карта пациента не используется",
                   file=sys.stderr)
@@ -145,9 +145,9 @@ def cmd_ask(args):
             raise SystemExit(2)
 
     history = store.history_window(session_id, config.HISTORY_WINDOW) if store else []
-    # register-grounded МНН lookup (owner decision 2026-10-12): same P.S.
-    # the web app injects; a note line per usable match, persisted on the
-    # saved user row like the server does
+    # register-grounded МНН lookup: same P.S. the web app injects; a note
+    # line per usable match, persisted on the saved user row like the
+    # server does
     drug = None
     dmap = drugmap.load()
     if dmap is not None:

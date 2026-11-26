@@ -26,12 +26,10 @@ app = FastAPI(title="med_assistant", docs_url=None, redoc_url=None)
 
 @app.middleware("http")
 async def _static_revalidate(request, call_next):
-    """Stale-asset fix (owner decision 2026-10-13; extended to .html
-    2026-10-17): .js/.css/.html responses carry `Cache-Control: no-cache`
-    so a reload revalidates every static file. Without the .html pin a
-    heuristically cached index.html shipped the old flat #send button
-    alongside fresh app.js, whose .label lookup crashed before send()'s
-    try block and wedged the composer (session 84, 2026-10-17)."""
+    """Stale-asset fix: .js/.css/.html responses carry `Cache-Control:
+    no-cache` so a reload revalidates every static file. Without the .html
+    pin a heuristically cached index.html can ship the old markup alongside
+    fresh app.js — a mismatch that wedged the composer."""
     resp = await call_next(request)
     # extensionless HTML entry paths: "/" serves index.html via the
     # StaticFiles html=True mount, "/admin" a FileResponse
@@ -64,10 +62,10 @@ class VerdictRequest(BaseModel):
 
 
 class Turn:
-    """One in-flight answerer turn (stop-registry entry, owner decision
-    2026-10-15). `done` flips the moment the answerer stream finishes
-    normally — stop requests skip done turns: stop is answerer-phase only,
-    the appendix machinery always runs to completion."""
+    """One in-flight answerer turn (stop-registry entry). `done` flips the
+    moment the answerer stream finishes normally — stop requests skip done
+    turns: stop is answerer-phase only, the appendix machinery always runs
+    to completion."""
 
     def __init__(self, message_id):
         self.cancel = llm.StreamCancel()
@@ -92,9 +90,9 @@ def _unregister_turn(app, sid, turn):
 @app.on_event("startup")
 def _wire():
     app.state.audit = audit_mod.Audit(config.AUDIT_LOG_PATH)
-    # backup BEFORE load_store (owner review 2026-11-13): load_store runs
-    # _migrate() in its constructor — backing up after it snapshots the
-    # already-migrated DB, so a bad migration had no same-boot fallback
+    # backup BEFORE load_store: load_store runs _migrate() in its
+    # constructor — backing up after it would snapshot the already-migrated
+    # DB, leaving a bad migration without a same-boot fallback
     try:
         store_mod.backup()
     except Exception as e:  # a failed backup must never block the app
@@ -103,8 +101,8 @@ def _wire():
     app.state.turns = {}  # session_id -> [Turn] (in-flight answerer turns)
     app.state.turns_lock = threading.Lock()
     app.state.pipe = load_pipeline(audit=app.state.audit)
-    # register-grounded МНН lookup (owner decision 2026-10-12): a missing
-    # drugs.sqlite silently disables the feature
+    # register-grounded МНН lookup: a missing drugs.sqlite silently
+    # disables the feature
     app.state.drugmap = drugmap.load()
 
 
@@ -151,7 +149,6 @@ def get_messages(session_id: int):
     # pdf user rows carry the server-parsed payload (pipeline.split_pdf_prefix
     # is the single authority for the pdf-token grammar) so a reload renders
     # the stripped bubble without re-implementing the grammar client-side
-    # (owner review 2026-11-13)
     for m in msgs:
         if m.get("role") == "user" and m.get("kind") == "pdf":
             m["pdf_payload"] = split_pdf_prefix(m.get("content") or "")
@@ -196,9 +193,8 @@ def get_session_card(session_id: int):
 @app.post("/api/sessions/{session_id}/card")
 def pin_session_card(session_id: int, req: CardPinRequest):
     """Pin a card to the session the moment the physician picks it in the
-    UI (owner decision 2026-10-07) — so the preselection survives session
-    switches even when no question was sent. The send path re-pins on
-    card_used as a safety net."""
+    UI, so the preselection survives session switches even when no question
+    was sent. The send path re-pins on card_used as a safety net."""
     if not app.state.store.session_exists(session_id):
         raise HTTPException(404, "session not found")
     if req.file and req.file not in {c["file"] for c in cards.list_cards()}:
@@ -209,10 +205,10 @@ def pin_session_card(session_id: int, req: CardPinRequest):
 
 @app.get("/api/verdicts")
 def get_verdicts():
-    """The pair-verdict select cache (owner decision 2026-10-26): the UI
-    renders appendix rows per CURRENT verdicts — a human revision moves a
-    pair between the normal sources list and the grayed «отфильтрованные»
-    zone — and shows 👍 only on never-revised pairs."""
+    """The pair-verdict select cache: the UI renders appendix rows per
+    CURRENT verdicts — a human revision moves a pair between the normal
+    sources list and the grayed «отфильтрованные» zone — and shows 👍 only
+    on never-revised pairs."""
     cache = app.state.pipe.select_cache
     if cache is None:
         return {"entries": {}}
@@ -221,14 +217,13 @@ def get_verdicts():
 
 @app.post("/api/verdicts")
 def post_verdict(req: VerdictRequest):
-    """Human revision of a pair verdict (owner decision 2026-10-26): 👎
-    negates the pair's current verdict (toggle attached/grayed), 👍
-    confirms it once; after any click the pair is human-revised and
-    machine writes never overwrite it. Legacy rows whose pair was never
-    cached are materialized from the displayed zone (`current`). ↻
-    (owner decision 2026-10-26 evening) FORGETS one pair — its verdict is
-    removed and the next turn's live selector re-judges exactly it, every
-    other pair of the disease keeps its verdict."""
+    """Human revision of a pair verdict: 👎 negates the pair's current
+    verdict (toggle attached/grayed), 👍 confirms it once; after any click
+    the pair is human-revised and machine writes never overwrite it. Legacy
+    rows whose pair was never cached are materialized from the displayed
+    zone (`current`). Forget («· из кэша») removes ONE pair's verdict — the
+    next turn's live selector re-judges exactly it, every other pair of the
+    disease keeps its verdict."""
     cache = app.state.pipe.select_cache
     if cache is None:
         raise HTTPException(503, "select cache disabled")
@@ -254,10 +249,10 @@ def post_verdict(req: VerdictRequest):
 @app.post("/api/sessions/{session_id}/stop")
 def stop_turn(session_id: int):
     """Stop the session's in-flight answerer turn(s) — undo the send (owner
-    decision 2026-10-15): set() drops the llama-server connection, so generation
+    decision): set() drops the llama-server connection, so generation
     cancels at once even mid-prefill, and the stream thread deletes the
-    turn's rows and emits `stopped`. Turn-phase turns are skipped: once the
-    answer text completes, the appendix machinery runs to completion."""
+    turn's rows and emits `stopped`. Turns whose answer already completed
+    (`done`) are skipped: the appendix machinery always runs to completion."""
     if not app.state.store.session_exists(session_id):
         raise HTTPException(404, "session not found")
     with app.state.turns_lock:
@@ -278,8 +273,8 @@ STAGE_TEXT = {
     "search": "Ищу соответствующие pdf.",
     "auto_pick": "Соответствие найдено.",
     "select": "Фильтрую по: «{disease}»",
-    # pair-verdict cache hit (owner decision 2026-10-26): every candidate
-    # pair already carries a verdict — no labeler call runs this turn
+    # pair-verdict cache hit: every candidate pair already carries a
+    # verdict — no labeler call runs this turn
     "select_cache": "Ранее отобрано — использую сохранённый отбор.",
 }
 
@@ -331,9 +326,9 @@ def chat(req: ChatRequest):
         raise HTTPException(400, "укажите заболевание после «pdf»")
     sid = req.session_id
 
-    # patient card (owner decision 2026-10-06): pdf turns ignore it entirely;
-    # otherwise validate and re-read fresh — the doctor may have edited it.
-    # Any violation 400s before the question is sent.
+    # patient card: pdf turns ignore it entirely; otherwise validate and
+    # re-read fresh — the doctor may have edited it. Any violation 400s
+    # before the question is sent.
     card_ctx = None
     if pdf_payload is None and req.card:
         try:
@@ -345,9 +340,9 @@ def chat(req: ChatRequest):
 
     if pdf_payload is not None:
         def gen():
-            # manual pdf turn (owner decision 2026-10-04): labeler 1 in direct
-            # mode parses the payload; the turn is input-only — no context
-            # from the earlier conversation
+            # manual pdf turn: labeler 1 in direct mode parses the payload;
+            # the turn is input-only — no context from the earlier
+            # conversation
             mid_user = store.add_message(sid, "user", question, kind="pdf")
             store.touch(sid, title=question[:60])
             aud.log("pdf_query", session_id=sid, payload=pdf_payload)
@@ -369,10 +364,9 @@ def chat(req: ChatRequest):
 
     def gen():
         history = store.history_window(sid, config.HISTORY_WINDOW)
-        # register-grounded trade-name -> МНН matches (owner decision
-        # 2026-10-12): computed BEFORE the user row is stored — the usable
-        # matches persist on it (2026-10-13) and the SSE event fires before
-        # the first token so the block is instant
+        # register-grounded trade-name -> МНН matches: computed BEFORE the
+        # user row is stored — the usable matches persist on it, and the SSE
+        # event fires before the first token so the block is instant
         drug = (app.state.drugmap.lookup(question, cap=config.DRUG_PS_MAX)
                 if app.state.drugmap is not None else [])
         usable = [m for m in drug if m["inn"]]
@@ -391,8 +385,8 @@ def chat(req: ChatRequest):
             # pin the card to the session for later picker preselection
             store.set_session_card(sid, req.card)
 
-        # user stop (owner decision 2026-10-15): the turn registers until the
-        # answerer stream completes; POST /api/sessions/{sid}/stop drops the
+        # user stop (owner decision): the turn registers until the answerer
+        # stream completes; POST /api/sessions/{sid}/stop drops the
         # llama-server connection (instant even mid-prefill). This thread alone
         # deletes the turn's rows — the stop request only sets the flag.
         turn = Turn(mid_user)
@@ -404,12 +398,10 @@ def chat(req: ChatRequest):
             # Stray-prefix filter: medgemma's default thinking opens with a
             # literal "thought" word. Under llama-server the model opens <think>
             # itself and its first token carries the leading space, so the
-            # marker arrives as " thought\n" — the 2026-10-18 port assumed the
-            # artifact had disappeared and the bare-"thought\n" strip let the
-            # spaced form leak into «Размышления модели» and the stored message
-            # (live rows 2026-10-20/21; Ollama had eaten the space). Both
-            # shapes are matched across deltas and dropped only when actually
-            # present — a stream that starts differently loses nothing.
+            # marker arrives as " thought\n" (legacy stored rows carry the bare
+            # "thought\n" form). Both shapes are matched across deltas and
+            # dropped only when actually present — a stream that starts
+            # differently loses nothing.
             strays = (" thought\n", "thought\n")
             prefix = [""]
 
@@ -443,9 +435,8 @@ def chat(req: ChatRequest):
                         yield _sse("reasoning", {"t": t})
                     elif event["type"] == "reasoning_reset":
                         # a degenerate thinking loop was aborted upstream; the
-                        # retry restarts reasoning from scratch (2026-10-06).
-                        # The note replaces the old silent wipe so the restart
-                        # is visible (owner report 2026-10-14)
+                        # retry restarts reasoning from scratch. The note
+                        # replaces the old silent wipe so the restart is visible
                         reasoning_parts, prefix[0] = [], ""
                         yield _sse("reasoning_reset", {
                             "note": "Зациклились размышления — перезапускаю."})
@@ -502,11 +493,10 @@ def chat(req: ChatRequest):
                 # the stopped turn's rows go now — even when the client already
                 # disconnected (finally still runs on GeneratorExit, and the
                 # dropped llama-server connection guarantees this thread woke
-                # up). Exact-id delete (owner review 2026-11-13): in the
-                # answerer phase the turn owns ONLY its user row, and this
-                # finally can run late (a transport-retry sleep wakes after
-                # the stop) — an id>= range delete here could eat a NEWER
-                # re-sent turn's rows
+                # up). Exact-id delete: in the answerer phase the turn owns
+                # ONLY its user row, and this finally can run late (a
+                # transport-retry sleep wakes after the stop) — an id>= range
+                # delete here could eat a NEWER re-sent turn's rows
                 try:
                     store.delete_message(sid, mid_user)
                 except Exception as e:

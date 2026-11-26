@@ -22,15 +22,14 @@ def norm_text(s):
     """NFC-normalize: the register mixes composed and decomposed Cyrillic
     (й as U+0439 vs и+U+0306), and the same name/MKБ string under two
     guidelines must embed to ONE vector — an NFD/NFC pair scored apart by
-    ~1e-3 was enough to flip a golden top-1 (2026-10-18). Queries are
-    normalized through the same helper in GuidelineIndex.search."""
+    ~1e-3 is enough to flip a golden top-1. Queries are normalized through
+    the same helper in GuidelineIndex.search."""
     return unicodedata.normalize("NFC", s)
 
 # trailing parenthetical that is pure ICD-code annotation, e.g.
 # «Диабетическая полинейропатия (E10-E14+ с общим четвертым знаком .4)» ->
 # «Диабетическая полиневропатия». The code noise dragged the exact-match
-# variant's similarity for «диабетическая полинейропатия» from 0.78 down to
-# 0.61 and kept the right guideline out of the top-5 (2026-10-16).
+# variant's similarity down and kept the right guideline out of the top-5.
 _ICD_PARENTH = re.compile(r"\s*\([^()]*[A-Z]\d{2}[^()]*\)\s*$")
 
 
@@ -68,10 +67,9 @@ def build_index(docs, embed_endpoint, out_dir, batch=64):
     guidelines, e.g. «Фибрилляция и трепетание предсердий» under both the
     arrhythmia and the SVT recommendation) are embedded ONCE and the vector
     is shared by every row with that text: batched embedding is not
-    bit-stable across batch positions, and a 3e-4 float jitter on a
-    duplicated string was enough to flip a golden top-1 (2026-10-18,
-    llama.cpp port). Exact ties then fall to the deterministic
-    code_version tiebreak in search_vectors.
+    bit-stable across batch positions, and a small float jitter on a
+    duplicated string is enough to flip a golden top-1. Exact ties then
+    fall to the deterministic code_version tiebreak in search_vectors.
     """
     rows, texts = [], []
     for cv, meta in docs.items():
@@ -120,13 +118,12 @@ class GuidelineIndex:
     def search_vectors(self, query_vecs, top_k=5):
         """Normalized query vectors -> top-K cards, best score per code_version.
 
-        Each card carries `matched` — the indexed text (name or МКБ variant)
+        Each card carries `matched` — the indexed text (name or MKБ variant)
         that produced the score. The labeler needs it to judge WHY a candidate
         surfaced: «Преждевременное половое развитие» reaching the top-5 via its
-        МКБ variant «Полигландулярная гиперфункция» is obviously droppable only
-        when the matched text is visible (2026-10-16, полинейропатия turn).
-        `matched` never reaches the UI — the select event projects
-        code_version/name only (pipeline.py).
+        MKБ variant «Полигландулярная гиперфункция» is obviously droppable only
+        when the matched text is visible. `matched` never reaches the UI — the
+        select event projects code_version/name only (pipeline.py).
         """
         if not len(self.rows) or not query_vecs:
             return []

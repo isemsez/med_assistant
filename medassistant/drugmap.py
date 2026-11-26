@@ -6,43 +6,36 @@ is scanned for trade names; matches ground the answerer (a «справочно�
 block after the question) and persist as a `.sources.drug` block under the
 question bubble. A missing DB silently disables the whole feature.
 
-Matching v2 — the owner's dictionary scheme (owner decision 2026-10-13,
-replacing the v1 stem+endings regex scan; probe-validated against the real
-register, 92.1% unambiguous keys). Build: every trade name (≤64 chars,
-1–5 words) with a real МНН is keyed by its first word with only the last
-letter stripped (never the first). Leading 1–2 letter segments followed by
-`-`/`,` (stereo prefixes: «L-Тироксин», «Д-Пантенол», «D,L-Хлорамфеникол»)
-are dropped so the key lands on the next word; digit-led names are skipped
-entirely; keys <3 chars are skipped. Placeholder МНН (`~`) rows are not
-keyed. Lookup: question tokens ≥5 chars, minus a stoplist, match the
-LONGEST key they start with, provided the token is a real inflected
-form of the key's original first word — the word itself, word+ending,
-or (a vowel/ь/й-final word) the word minus that letter + ending, with
-endings from a closed set. The raw word+≤3 length cap (2026-10-16) let
-boundary words through («анестетик» = «анеста»+3 grounded АНЕСТА-А,
-«азотемия» = «азота»+3); the endings whitelist (owner decision
-2026-10-17) kills the whole class — non-ending tails are different
-words — while real forms survive («нурофенами», «омеза», «грудного»).
-A key with one distinct МНН resolves directly;
-an ambiguous key restricts on the adjacent bigram — the first-word token
-immediately followed by a token prefix-matching a later word of a name
-(«нурофен плюс» — adjacency required, «плюс» alone is a common word) — and
-otherwise falls back to the modal МНН (most register rows; tie → the МНН
-matching the names' first word; then stable). When nothing matched at all:
-the curated alias table `data/drug_aliases.yaml` (value = register trade
-name resolved through this dict, or a direct МНН for register holes — the
-file is owner-curated truth, never auto-extended; a recurring doctor
-typo gets a curated alias the same way). The Levenshtein typo tier
-(2026-10-13..17) was removed 2026-10-17: across the whole live history
-it caught zero real typos and produced one documented false positive
-(«перкуссии»→Пертуссин at the old dist 2), while dist-1 kept admitting
-common words («панкреатит»→Панкреатин). A shared stoplist suppresses
-disease-stem collisions in both the dict and alias tiers (owner decision
-2026-10-15: brand names are built on disease stems — «артроза»→Артрозан,
-«витамины»→Витамин D3, «диабетом»→Диабетон МВ — so inflected disease
-words collide at any distance; disease and drug inflections are distinct
-tokens, exact stoplist entries never block the drug forms). Results are
-deduped and capped.
+Build: every trade name (≤64 chars, 1–5 words) with a real МНН is keyed by
+its first word with only the last letter stripped (never the first).
+Leading 1–2 letter segments followed by `-`/`,` (stereo prefixes:
+«L-Тироксин», «Д-Пантенол», «D,L-Хлорамфеникол») are dropped so the key
+lands on the next word; digit-led names are skipped entirely; keys <3
+chars are skipped. Placeholder МНН (`~`) rows are not keyed.
+
+Lookup: question tokens ≥5 chars, minus a stoplist, match the LONGEST key
+they start with, provided the token is a real inflected form of the key's
+original first word — the word itself, word+ending, or (a vowel/ь/й-final
+word) the word minus that letter + ending, with endings from a closed set
+(ENDINGS). A key with one distinct МНН resolves directly; an ambiguous key
+restricts on the adjacent bigram — the first-word token immediately
+followed by a token prefix-matching a later word of a name («нурофен
+плюс» — adjacency required, «плюс» alone is a common word) — and otherwise
+falls back to the modal МНН (most register rows; tie → the МНН matching the
+names' first word; then stable).
+
+When nothing matched at all, the curated alias table
+`data/drug_aliases.yaml` applies (value = register trade name resolved
+through this dict, or a direct МНН for register holes — the file is
+owner-curated truth, never auto-extended; a recurring doctor typo gets a
+curated alias the same way).
+
+A shared stoplist (STOP_WORDS) suppresses disease-stem collisions in both
+the dict and alias tiers: brand names are built on disease stems
+(Артрозан←артроз, Диабетон←диабет, Витамин D3←витамин), so inflected
+disease words collide; disease and drug inflections are distinct tokens,
+and exact stoplist entries never block the drug forms. Results are deduped
+and capped.
 """
 
 import re
@@ -57,14 +50,12 @@ MAX_NAME_CHARS = 64
 MAX_TOKENS = 5                  # longer register names are descriptive noise
 KEY_MIN = 3                     # keys shorter than this never exist
 TOKEN_MIN = 5                   # question tokens shorter never match a key
-# Closed set of Russian nominal/adjectival case endings (owner decision
-# 2026-10-17, replacing the raw word+≤3 length cap of 2026-10-16 that
-# boundary words slipped through: «анестетик» = «анеста»+3, «азотемия» =
-# «азота»+3). A token grounds a key only as слово+окончание or — for
-# words ending in a vowel, ь or й — слово-minus-that-letter+окончание;
-# any other tail («етик», «емия», «тый», digits like «бета2») is a
-# different word, not an inflection. Real forms survive: «нурофенами»,
-# «омеза», «истурисы», «грудного» (adjectival й-stem).
+# Closed set of Russian nominal/adjectival case endings. A token grounds a
+# key only as слово+окончание or — for words ending in a vowel, ь or й —
+# слово-minus-that-letter+окончание; any other tail («етик», «емия»,
+# «тый», digits like «бета2») is a different word, not an inflection.
+# Real forms survive: «нурофенами», «омеза», «истурисы», «грудного»
+# (adjectival й-stem).
 ENDINGS = frozenset({
     "а", "я", "у", "ю", "е", "и", "ы",           # sg gen/dat/acc/prep
     "ой", "ою", "ей", "ею", "ов", "ев", "ью",    # instr sg, gen pl
@@ -88,16 +79,14 @@ DEFAULT_CAP = 5
 # prefixes: disease and drug inflections are distinct tokens («диабетом»
 # болезнь vs «диабетоном» лекарство, «витамины» vs «витамин» в «витамин
 # д3»), so a disease-form entry leaves the drug form intact — but a
-# «бронхит*» prefix would block the real drug Бронхитол. The
-# disease-stem families below (owner decision 2026-10-15) collided live
-# in the dict tier: brand names are built on disease stems (Артрозан←артроз,
-# Диабетон←диабет, Витамин D3←витамин, Бронхо-мунал←бронх-,
-# ПОДАГРУМ←подагра).
+# «бронхит*» prefix would block the real drug Бронхитол. The disease-stem
+# families below are there because brand names are built on disease stems
+# (Артрозан←артроз, Диабетон←диабет, Витамин D3←витамин,
+# Бронхо-мунал←бронх-, ПОДАГРУМ←подагра).
 STOP_WORDS = {
     "таблетки", "таблеток", "препарата", "препараты", "железо",
-    # артрит*: «ревматоидного артрита» grounded Артра (key «артр») within
-    # the inflation cap — the артрит family joins артроз below (2026-10-16);
-    # the drug token «артра» stays
+    # артрит*: «ревматоидного артрита» grounded Артра (key «артр») — the
+    # drug token «артра» stays
     "артрит", "артрита", "артрите", "артриту", "артритом",
     "артритов", "артритам", "артритах", "артритами",
     # артроз*: «лечение артроза» grounded Артрозан/Артра
@@ -114,26 +103,24 @@ STOP_WORDS = {
     "диабета", "диабете", "диабету", "диабетом",
     # подагр*: «подагра» grounded ПОДАГРУМ / Подагрель
     "подагра", "подагре", "подагры", "подагру",
-    # эффект*: «как долго оценивать эффект» grounded ЭФФЕКС Силденафил
-    # in a neuropathic-pain question (2026-10-16). The endings rule now
-    # kills «эффект» structurally — «эффекс» ends in a consonant, so the
-    # same-length substitution «эффек»+«т» is never an inflection — the
-    # entries stay as belt-and-braces; the real token «эффекс» stays
+    # эффект*: «как долго оценивать эффект» grounded ЭФФЕКС Силденафил.
+    # The endings rule already kills «эффект» structurally («эффекс» ends
+    # in a consonant, so «эффек»+«т» is never an inflection); the entries
+    # stay as belt-and-braces, the real token «эффекс» stays
     "эффект", "эффекта", "эффекту", "эффектом", "эффекте",
     "эффекты", "эффектов", "эффектам", "эффектами", "эффектах",
     # азотеми*: «азота закись» is keyed by its own genitive «азота», and
-    # «азотемия» = «азот»+«емия» was a live false positive (2026-10-16);
-    # «емия» is not an ending, so the endings rule kills the family —
-    # belt-and-braces
+    # «азотемия» = «азот»+«емия» was a false positive; «емия» is not an
+    # ending, so the endings rule kills the family — belt-and-braces
     "азотемия", "азотемии", "азотемию", "азотемий",
     "азотемией", "азотемиях", "азотемиям",
     # анестетик: «если он местный анестетик» grounded АНЕСТА-А (key word
-    # «анеста», 2026-10-16, session 70); «етик» is not an ending, so the
-    # endings rule kills it — belt-and-braces; «анеста» stays
+    # «анеста»); «етик» is not an ending, so the endings rule kills it —
+    # belt-and-braces; «анеста» stays
     "анестетик",
-    # Known accepted residual (2026-10-16): «азота» (5) still grounds
-    # Азота закись («уровень азота мочевины в крови») — the drug's own
-    # genitive IS «азота», an exact word the endings rule must admit.
+    # Known accepted residual: «азота» (5) still grounds Азота закись
+    # («уровень азота мочевины в крови») — the drug's own genitive IS
+    # «азота», an exact word the endings rule must admit.
 }
 
 
@@ -167,10 +154,10 @@ class DrugMap:
         """rows: register rows (trade_name, inn[, inn_pair]) — inn_pair is
         the pre-rendered bilingual МНН written by scripts/inn_to_en.py
         into drugs.sqlite («железа сульфат (ferrous sulfate) +
-        аскорбиновая кислота (ascorbic acid)», owner decision 2026-10-14).
-        `aliases`: curated {colloquial: value} map — the value either
-        names a register trade name (resolved through this dict) or is a
-        direct МНН for register holes."""
+        аскорбиновая кислота (ascorbic acid)»). `aliases`: curated
+        {colloquial: value} map — the value either names a register trade
+        name (resolved through this dict) or is a direct МНН for register
+        holes."""
         groups = {}
         self._db_gloss = {}
         for row in rows:
@@ -258,7 +245,7 @@ class DrugMap:
         vowel/ь/й (or minus an adjective ый/ой/ий pair) + ending. Only
         the closed ENDINGS set qualifies: tails like «анеста»+«етик» or
         «эффек»+«т» (consonant-final substitution) are different words,
-        not inflections (owner decision 2026-10-17)."""
+        not inflections."""
         for w in words:
             if token == w:
                 return True
@@ -275,9 +262,8 @@ class DrugMap:
     def _match_key(self, token):
         """The LONGEST dict key that is a prefix of the token and whose
         token is a real inflected form of the key's original first word
-        (see _inflection_ok), or None. The endings whitelist replaces the
-        2026-10-16 length cap: «максимальной», «анестетик», «азотемия»,
-        «бета2» are not forms of any keyed word."""
+        (see _inflection_ok), or None. «максимальной», «анестетик»,
+        «азотемия», «бета2» are not forms of any keyed word."""
         for n in range(len(token), KEY_MIN - 1, -1):
             key = token[:n]
             if key in self._groups and self._inflection_ok(
@@ -376,8 +362,7 @@ class DrugMap:
         question, by first occurrence; `token`/`via` anchor the doctor's
         word, `en` carries the rendered per-component English gloss when
         any component translates. Dict matching first; only when nothing
-        matched, the curated aliases (the typo tier was removed
-        2026-10-17 — see the module docstring)."""
+        matched, the curated aliases."""
         q = _norm(question)
         if not q:
             return []

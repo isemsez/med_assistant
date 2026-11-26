@@ -8,10 +8,9 @@ AppendixResult payload; `reasoning` holds the answerer's thinking text
 «pdf » turns ('pdf' rows never enter the answerer history); `drug_map` on
 user rows holds the register-grounded МНН matches of that question (JSON
 list of {trade, inn} — the `.sources.drug` block under the question bubble,
-persisted across reloads, owner decision 2026-10-13). `card_file` pins the
-last used patient card to the session — invisible chat metadata for picker
-preselection (architecture.md §9); message content never contains card
-text.
+persisted across reloads). `card_file` pins the last used patient card to
+the session — invisible chat metadata for picker preselection
+(architecture.md §9); message content never contains card text.
 """
 
 import datetime
@@ -116,9 +115,9 @@ class Store:
             return row is not None
 
     def set_session_card(self, session_id, card_file):
-        """Pin the last used patient card to the session (owner decision
-        2026-10-07): invisible metadata for picker preselection — the chat
-        content and the answerer history are unaffected."""
+        """Pin the last used patient card to the session (owner decision):
+        invisible metadata for picker preselection — the chat content and
+        the answerer history are unaffected."""
         with self._lock:
             self.conn.execute("UPDATE sessions SET card_file=? WHERE id=?",
                               (card_file, session_id))
@@ -229,12 +228,12 @@ class Store:
             return cur.rowcount
 
     def delete_message(self, session_id, message_id):
-        """Delete exactly one message (stop cleanup, owner review
-        2026-11-13): a stopped answerer turn owns ONLY its user row at
-        cleanup time — truncate_from's id>= range could eat a NEWER turn's
-        rows when the stopped stream thread unwinds late (a transport-retry
-        sleep wakes after the stop) and the doctor has already re-sent.
-        Returns True when the row belonged to the session."""
+        """Delete exactly one message (stop cleanup): a stopped answerer
+        turn owns ONLY its user row at cleanup time — truncate_from's id>=
+        range could eat a NEWER turn's rows when the stopped stream thread
+        unwinds late (a transport-retry sleep wakes after the stop) and the
+        doctor has already re-sent. Returns True when the row belonged to
+        the session."""
         with self._lock:
             cur = self.conn.execute(
                 "DELETE FROM messages WHERE id=? AND session_id=?",

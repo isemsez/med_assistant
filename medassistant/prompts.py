@@ -23,9 +23,9 @@ SYSTEM_ANSWERER = """Ты — справочный ассистент врача
 
 def card_block(display_name, text):
     """Patient-card block appended after the question in the answerer's user
-    message (owner decision 2026-10-06, architecture.md §9). The header — not
-    the filename — is the only ФИО signal the model sees; the text goes in
-    verbatim, framed by the header and a closing separator."""
+    message (architecture.md §9). The header — not the filename — is the
+    only ФИО signal the model sees; the text goes in verbatim, framed by
+    the header and a closing separator."""
     return (f"Амбулаторная карта пациента {display_name} "
             "(приложена врачом; учитывай её при ответе):\n\n"
             f"{text.strip()}\n\n(конец карты)")
@@ -33,31 +33,29 @@ def card_block(display_name, text):
 
 def drug_block(matches):
     """Register-grounded МНН note prepended BEFORE the question in the
-    answerer's user message (owner decision 2026-10-17, superseding the
-    2026-10-12 after-question position; architecture.md §3[1]): matched trade
-    names with their МНН from the ГРЛС register, one line per match.
-    Reference framing, data only — no instructions. Every line anchors the
-    doctor's own word from the question (`token`, or `via` for colloquial
-    aliases): without the anchor the 4B re-identifies the drug from its own
-    prior (валидол → "Valium" → диазепам, 2026-10-13) — and the anchor must
-    arrive before the question too: the thinking paraphrases the question
-    into English on its first lines and swaps «валидол» for "valium" before
-    it ever reaches a trailing note (2026-10-17). The register attribution
-    is deliberate (§2[5]: every automated addition is clearly separated
-    and sourced) — it marks the data as register truth, not the model's
-    guess. Composite/obscure МНН carry a curated English gloss (`en`,
-    data/inn_gloss.yaml): the 4B reasons in English and substitutes a
-    plausible compound when it cannot parse a rare Russian token
-    (ментилизовалерат -> "menthylsalicylate", 2026-10-13). Empty string
-    when nothing usable matched."""
+    answerer's user message (architecture.md §3[1]): matched trade names
+    with their МНН from the ГРЛС register, one line per match. Reference
+    framing, data only — no instructions.
+
+    Every line anchors the doctor's own word from the question (`token`,
+    or `via` for colloquial aliases): without the anchor the 4B
+    re-identifies the drug from its own prior (валидол → "Valium" →
+    диазепам). The note must also arrive BEFORE the question: the thinking
+    paraphrases the question into English on its first lines and swaps
+    «валидол» for "valium" before it ever reaches a trailing note. The
+    register attribution is deliberate (§2[5]: every automated addition is
+    clearly separated and sourced) — it marks the data as register truth,
+    not the model's guess. Composite/obscure МНН carry a curated English
+    gloss (`en`, data/inn_gloss.yaml): the 4B reasons in English and
+    substitutes a plausible compound when it cannot parse a rare Russian
+    token. Empty string when nothing usable matched."""
     lines = []
     for m in (matches or []):
         if not m.get("inn"):
             continue
         # `en` is the rendered per-component МНН: «железа сульфат +
         # аскорбиновая кислота (ascorbic acid)» — English in parentheses
-        # after each substance name it exists for (owner decision
-        # 2026-10-14)
+        # after each substance name it exists for
         inn = m["en"] if m.get("en") else m["inn"]
         if m.get("via"):
             lines.append(f"«{m['via']}» — разговорное название, "
@@ -75,26 +73,15 @@ def drug_block(matches):
             + ";\n".join(lines) + ")")
 
 # Diseases: answer-anchored, the bare question as an EMPTY-ANSWER FALLBACK
-# (owner decision 2026-10-25 evening, back to the e77ef04 principle — now
-# in code): pipeline._real_extract runs this question+answer pass first and
-# reuses SYSTEM_LABELER_EXTRACT_QUESTION over the bare question only when
-# the answer names no disease («Да.» to «А при инсульте?» extracted [] and
-# the guideline was missed). The 2026-10-20 both-passes widening cost a
-# second extract call every turn and near-form duplicates ran double
-# search+select («инфаркт миокарда» + «инфаркт», session 98 16:47 — the
-# ambiguous short form attached a stroke pdf live); its drifted-answer
-# cover is given up: the doctor re-asks as a single-disease question.
-# Probed live 2026-10-20: mixing both sources into ONE prompt's rules is
-# 4B-unstable (rule rewordings flipped results case by case), two proven
-# single-purpose prompts are deterministic.
-# 2026-10-25 owner mitigation — extract examples swapped to register-absent
-# diseases: the echoed example (ХСН -> 156_2 at 0.867 -> auto-pick bypass)
-# could not ship a wrong pdf if the example itself can't score >=0.80;
-# verified top-1 <=0.75 (синдром Жильбера 0.586, синдром Марфана 0.510,
-# наследственный гемохроматоз 0.716); extract hallucination on
-# administrative answers remains (golden #15 stays skipped, the canary);
-# generic-word echo («болезнь», 2026-10-25 14:12) not covered — a
-# source-text grounding gate is the structural fix candidate.
+# (owner decision) — pipeline._real_extract runs this question+answer pass
+# first and reuses SYSTEM_LABELER_EXTRACT_QUESTION over the bare question
+# only when the answer names no disease. Analyzing both on every turn cost
+# a second extract call, and near-form duplicates («инфаркт миокарда» +
+# «инфаркт») attached a wrong pdf; a drifted answer is not covered — the
+# doctor re-asks as a single-disease question. Two single-purpose prompts,
+# not one: mixing both sources into one prompt's rules is 4B-unstable (rule
+# rewordings flipped results case by case). The examples below are
+# register-absent diseases — see EXTRACT_DENYLIST.
 SYSTEM_LABELER_EXTRACT = """Ты — автоматический маркировщик ответов медицинского ассистента.
 Ты НЕ отвечаешь на вопрос врача — ты только определяешь, о каких заболеваниях
 идёт речь в ответе.
@@ -134,16 +121,13 @@ SYSTEM_LABELER_EXTRACT_QUESTION = """Ты — автоматический ма�
 4. Если в запросе нет названия заболевания вовсе — {"diseases": []}.
 5. Никакого текста кроме JSON-объекта."""
 
-# Owner decision 2026-10-25: the extract echoes its own prompt examples on
-# administrative answers — dominant behavior (8/9 live today, across fresh
-# and long-running servers and three prompt variants) — so the examples are
-# denylisted pre-retrieval: an echo can never reach search/auto-pick/select
-# (an echoed ХСН example auto-picked 156_2 at 0.867 with no labeler-2
-# check; a sub-0.80 echo met a rubber-stamping select — 5 garbage pdfs
-# live). Harmless by construction: register-absent terms have no guideline
-# to find. English equivalents ride along (bge-m3 is multilingual — English
-# drift is real, 'heart failure' today). Normalized: lowercase, ё->е, exact
-# match; kept in sync with the example strings by
+# The extract often echoes its own prompt examples on administrative
+# answers, so the examples are denylisted pre-retrieval: an echo can never
+# reach search/auto-pick/select (an echoed ХСН example auto-picked a
+# guideline with no labeler-2 check). Harmless by construction:
+# register-absent terms have no guideline to find. English equivalents
+# ride along (bge-m3 is multilingual — English drift is real). Normalized:
+# lowercase, ё->е, exact match; kept in sync with the example strings by
 # test_extract_denylist_matches_examples.
 EXTRACT_DENYLIST = frozenset({
     "синдром жильбера", "синдром марфана",
@@ -152,13 +136,11 @@ EXTRACT_DENYLIST = frozenset({
     "hereditary hemochromatosis", "haemochromatosis", "hemochromatosis",
 })
 
-# Owner decision 2026-10-20 (root-cause fix for empty picks, 2026-10-19 title
-# guard): llama.cpp grammar mode constrains generation from the first token,
-# so the labeler cannot re-open think before the JSON like the old Ollama
-# transport — the model must reason INSIDE the constrained JSON. Both select
-# prompts require a per-candidate verdict in "reasoning", emitted FIRST
-# (grammar property order); the parser reads picks only and tolerates a
-# missing/empty reasoning.
+# llama.cpp grammar mode constrains generation from the first token, so the
+# labeler cannot re-open think before the JSON — the model must reason
+# INSIDE the constrained JSON. Both select prompts require a per-candidate
+# verdict in "reasoning", emitted FIRST (grammar property order); the
+# parser reads picks only and tolerates a missing/empty reasoning.
 SYSTEM_LABELER_SELECT = """Ты — автоматический подборщик клинических рекомендаций.
 Тебе даны: вопрос врача, ответ ассистента, название заболевания и список
 кандидатов — действующих клинических рекомендаций Минздрава России

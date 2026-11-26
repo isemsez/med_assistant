@@ -16,15 +16,15 @@ Two tiers per row:
       (minutes per row on CPU). expect_status defaults to "ok".
 
 Full-tier rows run with a throwaway audit file and are RED when the turn
-produced a select thinking loop (`labeler_select_loop`, 2026-10-21): a
-graceful runtime degradation (dropped picks, title-guard rescue) still
-means the selector degenerated — the golden set demands it NOT, so a loop
+produced a select thinking loop (`labeler_select_loop`): a graceful runtime
+degradation (dropped picks, title-guard rescue) still means the selector
+degenerated, and the golden set demands a healthy selector — so a loop
 fails the row even when the shipped picks are correct.
 
-A row may carry "skip": "<reason>" (owner decision 2026-10-25): it prints as
-[SKIP] with its reason and is excluded from the pass/fail count — the exit
-code ignores skipped rows (temp-off lever for a known-red row under
-investigation, the reason ships inside the row).
+A row may carry "skip": "<reason>" (owner decision): it prints as [SKIP]
+with its reason and is excluded from the pass/fail count — the exit code
+ignores skipped rows (a lever for a known-red row under investigation; the
+reason ships inside the row).
 
 Exit code 0 = all non-skipped rows pass. The temp audit is deleted after
 the run.
@@ -124,7 +124,7 @@ def run_full_row(pipe, row, max_tokens):
     result = pipe.run_appendix(row["question"], answer)
     # a select thinking loop is a FAILED row even when the title guard or
     # auto-pick shipped correct picks afterwards — the runtime degrades
-    # gracefully, the golden set demands a healthy selector (2026-10-21)
+    # gracefully, the golden set demands a healthy selector
     loops = _select_loops_since(audit, start_line)
     if loops:
         return False, f"select reasoning loop: {loops[0]}", result
@@ -140,10 +140,9 @@ def run_full_row(pipe, row, max_tokens):
             names = "; ".join(f"{p['name']} ({p['code_version']})"
                               for p in picks) or "(none)"
             return False, f"no pick contains «{stem}»: {names}", result
-    # over-pick guard (2026-10-21): the per-group 4B selector rubber-
-    # stamps — attaching nearly every candidate (live canary: 6 picks,
-    # expected one among them); a row with expect_picks_max fails when
-    # the selector stopped selecting
+    # over-pick guard: the per-group 4B selector can rubber-stamp — attach
+    # nearly every candidate; a row with expect_picks_max fails when the
+    # selector stopped selecting
     max_picks = row.get("expect_picks_max")
     if max_picks is not None:
         n = sum(len(g["picks"]) for g in result.by_disease)
@@ -185,7 +184,7 @@ def _run_rows(pipe, rows, max_tokens, out=print):
     """The row loop of run(): prints one [PASS]/[FAIL]/[SKIP] block per
     row, returns (passed, skipped). A truthy "skip" field prints the row as
     [SKIP] with its reason and keeps it out of the counts entirely — the
-    exit code ignores skips (owner decision 2026-10-25)."""
+    exit code ignores skips (owner decision)."""
     passed, skipped, auto_groups, total_groups = 0, 0, 0, 0
     for i, row in enumerate(rows, 1):
         tier, label = row["_tier"], row.get("disease") or row["question"]

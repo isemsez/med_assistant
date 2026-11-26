@@ -1,10 +1,9 @@
 """Toggle launcher for the whole assistant stack: three llama-server
 processes (answerer :8081, labeler :8082, embeddings :8083) and the web app
-(uvicorn, :8866, background by default). Owner decision 2026-10-18: the
-Ollama pair is replaced by llama.cpp; this module is the policy-immune
-Python port of the former start_chat.ps1 (no PowerShell in the shipped
-entry path) and runs identically on the dev venv and the embedded python
-(stdlib-only — the embedded runtime has no pip).
+(uvicorn, :8866, background by default). Pure-Python port of the former
+start_chat.ps1 — no PowerShell in the shipped entry path — and runs
+identically on the dev venv and the embedded python (stdlib-only: the
+embedded runtime has no pip).
 
 TOGGLE: if ANY managed port is up, re-running STOPS every managed
 component; if all are down, it starts them all.
@@ -18,15 +17,14 @@ component; if all are down, it starts them all.
   python -m medassistant.launcher --force-cpu     # -ngl 0 regardless of GPU
   python -m medassistant.launcher --force-gpu     # system default layers
 
-Launch modes (as in start_chat.ps1, owner decision 2026-10-04): BARE (no
-arguments) = hand-clicked: a 4 s canary offer appears after the backends
-start (any key runs it, timeout skips); a smooth run closes the console
-after a short linger (10 s after a start, 2 s after a stop); ANY error
-keeps the window open until a keypress (owner decision 2026-10-07). ANY
-argument = deliberate CLI run: no offer, no linger.
+Launch modes (owner decision): BARE (no arguments) = hand-clicked: a 4 s
+canary offer appears after the backends start (any key runs it, timeout
+skips); a smooth run closes the console after a short linger (10 s after a
+start, 2 s after a stop); ANY error keeps the window open until a keypress.
+ANY argument = deliberate CLI run: no offer, no linger.
 
-GPU policy (owner decision 2026-10-18): system default, dGPU-only. Display
-adapter names come from the registry
+GPU policy: system default, dGPU-only. Display adapter names come from the
+registry
 (HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-...}\\*\\DriverDesc
 — Win32_VideoController.AdapterRAM is uint32 and wraps above 4 GB). A
 discrete card (NVIDIA/GeForce/RTX/Quadro/Radeon RX/Radeon Pro/Arc A#/B#)
@@ -70,10 +68,10 @@ SERVERS = (
 MANAGED_PORTS = {port for _, port in SERVERS} | {WEB_PORT}
 BOOT_KEEP = 5
 
-# discrete-only patterns (review 2026-10-18): bare "Arc" matches Intel Core
-# Ultra *integrated* "Arc Graphics" — require the A#/B# product letter; allow
-# "(TM)"/other separators between "Arc" and the letter+digit
-# ("Intel(R) Arc(TM) A770 Graphics" is discrete; "Arc Graphics" is iGPU).
+# discrete-only patterns: bare "Arc" matches Intel Core Ultra *integrated*
+# "Arc Graphics" — require the A#/B# product letter; allow "(TM)"/other
+# separators between "Arc" and the letter+digit ("Intel(R) Arc(TM) A770
+# Graphics" is discrete; "Arc Graphics" is iGPU).
 _GPU_RE = re.compile(
     r"nvidia|geforce|\brtx\b|quadro|radeon\s+rx|radeon\s+pro|arc.*?[ab]\d",
     re.IGNORECASE)
@@ -128,7 +126,7 @@ def _countdown(seconds, label="closing"):
 def make_quit(bare):
     """Exit-time behavior: BARE (hand-clicked) runs only; CLI runs exit
     immediately. Smooth runs linger (10 s after a start, 2 s after a stop);
-    ERROR runs never auto-close (owner decision 2026-10-07)."""
+    error runs never auto-close (owner decision)."""
 
     def quit(code=0, pause=10.0):
         if bare:
@@ -183,10 +181,9 @@ def wait_port(port, timeout, poll=0.5):
 def model_ready(port):
     """True on one GET /health 2xx. TCP connect is NOT readiness: llama-server
     binds its port BEFORE the model finishes loading and answers 503
-    {"error":"Loading model"} on every endpoint in that window (live
-    2026-10-21: a TCP-only wait_port let the startup canary's embed probe hit
-    the 503 window on every cold boot — deterministic CANARY FAIL on a
-    healthy stack)."""
+    {"error":"Loading model"} on every endpoint in that window — a TCP-only
+    wait lets the startup canary's embed probe hit that 503 on every cold
+    boot and fail a healthy stack."""
     import urllib.request
     try:
         with urllib.request.urlopen(
@@ -324,10 +321,10 @@ def adapter_names():
 
 
 def is_discrete_gpu(name):
-    """dGPU-only heuristic (owner decision 2026-10-18). iGPUs (Intel 'Arc
-    Graphics', Iris, Radeon 7xxM, bare Radeon) deliberately do NOT match:
-    they share system RAM and Vulkan allocation pools — the 2026-10-06
-    ErrorOutOfDeviceMemory class of problems."""
+    """dGPU-only heuristic (owner decision). iGPUs (Intel 'Arc Graphics',
+    Iris, Radeon 7xxM, bare Radeon) deliberately do NOT match: they share
+    system RAM and Vulkan allocation pools — an ErrorOutOfDeviceMemory
+    source."""
     return bool(_GPU_RE.search(name))
 
 
@@ -380,13 +377,12 @@ def server_cmd(role, port, backend):
     ngl = ["-ngl", "0"] if backend == "cpu" else []
     # --repeat-penalty 1.1 matches the default sampler: at temp 0 the
     # penalties run before greedy and keep a grammar-constrained labeler out
-    # of degenerate id repetition (the 2026-10-18 select loop) and the
-    # answerer closer to production behavior
+    # of degenerate id repetition and the answerer closer to production
+    # behavior
     sam = ["--repeat-penalty", "1.1"]
     if role == "answerer":
-        # num_ctx 12288: patient card (~2750 tok) + history + the 2048-token
-        # thinking/answer budget overflowed the 4096 default (owner decision
-        # 2026-10-09, carried over from the previous modelfile)
+        # num_ctx 12288: patient card (~2750 tok) + history + the
+        # thinking/answer budget do not fit the 4096 default
         return [str(ENGINE), "-m", str(GGUF), "--host", "127.0.0.1",
                 "--port", str(port), "--alias", "medgemma-answerer",
                 "-c", "12288", "--chat-template-file", str(ANSWERER_TEMPLATE),
@@ -575,10 +571,10 @@ def main(argv=None):
     sweep_orphans()
     start_servers(backend, stamp, quit)
 
-    # startup canary (owner decision 2026-10-04): BARE runs get the 4 s
-    # offer; --canary forces it; any argument (CLI) skips it. It runs before
-    # the web app and warms the models; on failure the stack still comes up
-    # and the launcher exits 1 at the very end.
+    # startup canary (owner decision): BARE runs get the 4 s offer; --canary
+    # forces it; any argument (CLI) skips it. It runs before the web app and
+    # warms the models; on failure the stack still comes up and the launcher
+    # exits 1 at the very end.
     run_canary = args.canary or (bare and not args.skip_canary
                                  and request_canary(4))
     canary_failed = False

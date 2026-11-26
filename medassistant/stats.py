@@ -2,8 +2,8 @@
 
 Reads logs/audit.jsonl line by line (tolerant to bad lines), keeps records
 inside a trailing window, and returns counters, latency and the last errors.
-Pure Python over the existing audit trail — no new dependencies (owner
-decision 2026-10-02: laptop-only, built-in monitoring).
+Pure Python over the existing audit trail — no new dependencies (the
+monitoring is built in: the stack is laptop-only).
 """
 
 import datetime
@@ -13,15 +13,14 @@ from pathlib import Path
 
 from .audit import TS_FMT
 
-# Parse cache (owner review 2026-11-13): /api/stats re-read and re-parsed
-# the ENTIRE audit trail (all rotation generations, ~30 MB / ~60K records at
-# the rotation cap) on every request — /admin auto-refreshes every 30 s,
-# stealing parse CPU from llama.cpp generation. Parsed records are now
-# memoized per file keyed by (size, mtime_ns): an unchanged generation
-# parses once and is reused forever (rotated files never change again),
-# the active file re-parses only when it actually grew. The days-window
-# filter and every aggregate still recompute per request, so the window
-# semantics are exact; memory is bounded by the same rotation cap.
+# Parse cache: /api/stats re-read and re-parsed the ENTIRE audit trail (all
+# rotation generations) on every request — /admin auto-refreshes every 30 s,
+# stealing parse CPU from llama.cpp generation. Parsed records are memoized
+# per file keyed by (size, mtime_ns): an unchanged generation parses once
+# and is reused (rotated files never change again), the active file
+# re-parses only when it actually grew. The days-window filter and every
+# aggregate still recompute per request, so the window semantics are exact;
+# memory is bounded by the same rotation cap.
 _PARSE_CACHE = {}  # path -> {"key": (size, mtime_ns), "records": [dict]}
 
 ERROR_STAGES = {"stage_stop", "labeler_extract_invalid", "labeler_select_invalid",

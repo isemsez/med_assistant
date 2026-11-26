@@ -16,22 +16,20 @@ from .loopguard import LoopGuard
 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
-# JSON-string GBNF fragments shared by schema_to_grammar below (llama.cpp
-# grammar mode, owner decision 2026-10-18: llama-server's response_format
-# json_schema/json_object crashes on Gemma-style vocabs — the autoparser
-# grammar cannot accept the " model" leading-space piece of the generation
-# header — while a user-supplied "grammar" field is exempt from the buggy
-# prompt prefill and constrains generation identically).
+# JSON-string GBNF fragments shared by schema_to_grammar below. llama.cpp
+# grammar mode: a user-supplied "grammar" field constrains generation from
+# the first token; llama-server's response_format fails on Gemma-style
+# vocabularies (the autoparser grammar cannot accept the " model"
+# leading-space piece of the generation header).
 _GBNF_CHAR = ('( [^"\\\\\\x7F\\x00-\\x1F] | "\\\\" '
               '(["\\\\/bfnrt] | "u" [0-9a-fA-F] [0-9a-fA-F] '
               '[0-9a-fA-F] [0-9a-fA-F]) )')
 _GBNF_STRING = f'string ::= "\\"" {_GBNF_CHAR}* "\\""'
 _GBNF_WS = 'ws ::= [ \\t\\n]*'
 # This pinned llama.cpp build refuses a GBNF {0,N} repeat with N > 1000
-# ("Failed to initialize samplers: failed to parse grammar"; live
-# 2026-10-20: maxLength 700 OK, 1001 FAIL, bisected max accepted = 1000).
-# Bounded strings longer than this are emitted as adjacent repeats that
-# sum to the cap (see schema_to_grammar).
+# ("failed to parse grammar"; the accepted maximum was bisected). Bounded
+# strings longer than this are emitted as adjacent repeats that sum to the
+# cap (see schema_to_grammar).
 _GBNF_MAX_REPEAT = 1000
 
 
@@ -55,19 +53,13 @@ def schema_to_grammar(schema, root="root"):
         if t == "string":
             max_len = s.get("maxLength")
             if isinstance(max_len, int) and max_len >= 0:
-                # bounded string (owner decision 2026-10-20): an unbounded
-                # GBNF string can absorb the whole token budget — a
-                # degenerate reasoning field repeated itself to
-                # truncation and the object never closed. The grammar
-                # itself caps the field, so the JSON always parses. This
-                # pinned llama.cpp build refuses a {0,N} repeat with
-                # N > 1000 ("Failed to initialize samplers: failed to
-                # parse grammar"; live 2026-10-20: maxLength 700 OK,
-                # 1001 FAIL, bisected max accepted = 1000), so a bigger
-                # cap is emitted as two adjacent bounded repeats summing
-                # to the cap — char{0,1000} char{0,rest} bounds the
-                # string identically (SELECT_REASONING_MAXLEN 1400
-                # fits); the fall-through return below serves caps
+                # bounded string: an unbounded GBNF string can absorb the
+                # whole token budget — a degenerate reasoning field repeated
+                # itself to truncation and the object never closed. The
+                # grammar itself caps the field, so the JSON always parses.
+                # A cap above _GBNF_MAX_REPEAT is emitted as two adjacent
+                # bounded repeats summing to it (SELECT_REASONING_MAXLEN
+                # 1400 fits); the fall-through return below serves caps
                 # within one repeat
                 head = min(max_len, _GBNF_MAX_REPEAT)
                 tail = max_len - head
@@ -87,9 +79,8 @@ def schema_to_grammar(schema, root="root"):
             max_items = s.get("maxItems")
             if isinstance(max_items, int) and max_items >= 1:
                 # bounded repetition: a greedy-degenerate labeler cannot
-                # append ids forever — the grammar itself caps the array
-                # (2026-10-18: an unbounded picks array looped until
-                # truncation and the unclosed object failed to parse)
+                # append ids forever — an unbounded picks array looped
+                # until truncation and the unclosed object failed to parse
                 return f'"[" ws ({item} (ws "," ws {item}){{0,{max_items - 1}}})? ws "]"'
             return f'"[" ws ({item} (ws "," ws {item})*)? ws "]"'
         if t == "object":
@@ -110,7 +101,7 @@ def schema_to_grammar(schema, root="root"):
 class LLMError(RuntimeError):
     """`status` carries the HTTP status code when the error came from a
     server response (None for transport/parse failures), so callers
-    classify without string-matching the message (owner review 2026-11-13)."""
+    classify without string-matching the message."""
 
     def __init__(self, message, status=None):
         super().__init__(message)
@@ -119,11 +110,10 @@ class LLMError(RuntimeError):
 
 class LLMLoopError(LLMError):
     """Degenerate repetition in pre-content reasoning — the watchdog
-    aborted the stream (owner decision 2026-10-06). Raising out of the
-    httpx.stream context closes the connection and cancels generation.
-    `tail` carries the last LOOP_TAIL_CHARS chars of the looped reasoning
-    (2026-10-24) so the audit rows keep the content; the raise site in
-    chat_stream is its only producer."""
+    aborted the stream. Raising out of the httpx.stream context closes the
+    connection and cancels generation. `tail` carries the last
+    LOOP_TAIL_CHARS chars of the looped reasoning so the audit rows keep
+    the content; the raise site in chat_stream is its only producer."""
 
     def __init__(self, message, tail=None):
         super().__init__(message)
@@ -131,9 +121,9 @@ class LLMLoopError(LLMError):
 
 
 class LLMCancelled(LLMError):
-    """User-requested stop of a streaming completion (owner decision
-    2026-10-15): the StreamCancel flag fired or the connection was dropped
-    by the stopper thread. Never retried."""
+    """User-requested stop of a streaming completion: the StreamCancel flag
+    fired or the connection was dropped by the stopper thread. Never
+    retried."""
 
 
 class StreamCancel:
@@ -141,10 +131,11 @@ class StreamCancel:
     callback (the live httpx response).
 
     The stopper thread calls set() — it both flags the stop and drops the
-    connection,     so llama-server cancels generation at once even while the reader
-    is blocked in prefill, before the first streamed token. The reader
-    thread attaches/detaches the callback around the response lifetime; a
-    close racing in from set() is harmless (closing twice is a no-op).
+    connection, so llama-server cancels generation at once even while the
+    reader is blocked in prefill, before the first streamed token. The
+    reader thread attaches/detaches the callback around the response
+    lifetime; a close racing in from set() is harmless (closing twice is a
+    no-op).
     """
 
     def __init__(self):
@@ -265,14 +256,14 @@ def chat_stream(endpoint, messages, temperature=0.0, max_tokens=2048,
     the request with LLMLoopError (retrying mid-content would duplicate
     streamed text — only the reasoning phase is guarded). `freq_penalty`
     adds an anti-repetition nudge for the retry attempt (answerer only).
-    `dry` (dict, 2026-10-24) updates per-request dry_* sampler params into
-    the payload — the loop-retry nudge for the answerer, same override
-    semantics as freq_penalty.
+    `dry` (dict) updates per-request dry_* sampler params into the payload
+    — the loop-retry nudge for the answerer, same override semantics as
+    freq_penalty.
 
-    `cancel` (StreamCancel, owner decision 2026-10-15) aborts the request
-    with LLMCancelled: set() drops the connection (so a reader blocked in
-    prefill wakes at once — llama-server cancels generation), and the flag is
-    re-checked between events. A cancelled request is never retried.
+    `cancel` (StreamCancel) aborts the request with LLMCancelled: set()
+    drops the connection (so a reader blocked in prefill wakes at once —
+    llama-server cancels generation), and the flag is re-checked between
+    events. A cancelled request is never retried.
     """
     kw = {"messages": messages, "temperature": temperature,
           "max_tokens": max_tokens, "stream": True}
@@ -302,10 +293,10 @@ def chat_stream(endpoint, messages, temperature=0.0, max_tokens=2048,
                     last = LLMError(f"HTTP {r.status_code} from {url}",
                                     status=r.status_code)
                 elif r.status_code >= 400:
-                    # fast-fail a non-retryable rejection like chat()/embed()
-                    # — raise_for_status used to land HTTPStatusError in the
+                    # fast-fail a non-retryable rejection like chat()/embed():
+                    # raise_for_status would land HTTPStatusError in the
                     # generic httpx handler below, burning the whole retry
-                    # budget on a deterministic 4xx (owner review 2026-11-13)
+                    # budget on a deterministic 4xx
                     r.read()
                     raise LLMError(
                         f"HTTP {r.status_code} from {url}: {r.text[:300]}",

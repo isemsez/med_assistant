@@ -23,16 +23,15 @@ TS_FMT = "%Y/%m/%d-%H:%M:%S"
 
 # turn-start records get a blank line before them so separate turns are
 # visually distinct when the file is read by eye; stats.read_records already
-# skips blank lines (owner request 2026-10-21)
+# skips blank lines
 SEPARATED_STAGES = frozenset({"question"})
 
 
 def utc_ts():
     """One timestamp format across audit/store/health — Moscow local wall
-    clock ("2026/10/17-14:33:45", no offset suffix; host TZ is Moscow),
-    owner decision 2026-10-20. stats._parse_ts round-trips exactly this
-    (legacy ISO-UTC lines still in rotation windows convert there), so it
-    must never diverge per copy."""
+    clock ("2026/10/17-14:33:45", no offset suffix; host TZ is Moscow).
+    stats._parse_ts round-trips exactly this (legacy ISO-UTC lines still
+    in rotation windows convert there), so it must never diverge per copy."""
     return datetime.datetime.now().strftime(TS_FMT)
 
 

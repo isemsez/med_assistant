@@ -68,9 +68,9 @@ def check_embed(endpoint, timeout=120.0):
     The generous default matches llm.embed: on a cold boot this probe is the
     first /embeddings request and pays the bge-m3 model load. A 503 with
     "Loading model" is retried briefly — llama-server binds its port before
-    the model loads and 503s every endpoint in that window (2026-10-21);
-    the launcher now gates on /health, this retry covers backends restarted
-    under a running web app.
+    the model loads and 503s every endpoint in that window; the launcher
+    gates on /health, this retry covers backends restarted under a running
+    web app.
     """
     if not endpoint.get("base_url") or not endpoint.get("model"):
         return {"ok": False, "error": "endpoint not configured"}

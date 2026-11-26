@@ -12,12 +12,12 @@ from .select_cache import norm_disease
 
 PDF_URL_PREFIX = "/data/pdf/"
 
-# Register audience enum (docs_meta `age`) — ONE definition (owner review
-# 2026-11-13): the select-prompt markers, the pair-completion guard and the
-# «, дети» appendix label must recognize the same values. A register refresh
-# renaming a value degrades the three sites differently — the pediatric label
-# going missing while the doc still attaches is the silent-wrong-doc hazard
-# the marker was built against (owner catch 2026-10-21).
+# Register audience enum (docs_meta `age`) — ONE definition: the
+# select-prompt markers, the pair-completion guard and the «, дети»
+# appendix label must recognize the same values. A register refresh
+# renaming a value degrades the three sites differently — the pediatric
+# label going missing while the doc still attaches is the silent-wrong-doc
+# hazard the marker was built against.
 AGE_ADULT = "Взрослые"
 AGE_CHILD = "Дети"
 AGE_BOTH = "Взрослые, дети"
@@ -95,10 +95,9 @@ def resolve_picks(picks, docs_meta, clinrec_dir=None):
             pick = {"code_version": cv,
                     "name": (meta.get("name") or "").strip(),
                     "url": meta.get("url") or ""}
-        # the register audience rides on the pick (owner catch
-        # 2026-10-21): same-NAME adult/pediatric pairs exist and the
-        # title alone never says which — the renderer marks pediatric
-        # picks so the doctor can see it
+        # the register audience rides on the pick: same-NAME adult/pediatric
+        # pairs exist and the title alone never says which — the renderer
+        # marks pediatric picks so the doctor can see it
         age = (meta.get("age") or "").strip()
         if age:
             pick["age"] = age
