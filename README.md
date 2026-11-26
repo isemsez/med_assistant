@@ -179,7 +179,7 @@ pwsh deploy/2_build_deploy_zip.ps1       # guarded-сборка medassistant.zip
 
 ## Примеры использования
 
-Что спрашивать и что должен получить врач — `docs/examples/`: режим `pdf`,
+Что спросить и что должен получить врач — `docs/examples.md`: режим `pdf`,
 полные вопросы, карта пациента, примеры API. Тот же сценарий прогоняет
 живая регрессия `tests/goldens.jsonl`.
 
@@ -191,7 +191,7 @@ pwsh deploy/2_build_deploy_zip.ps1       # guarded-сборка medassistant.zip
 | `deploy/` | пины и скрипты сборки: fetch_llamacpp.ps1, fetch_bge.ps1, 1_bootstrap_runtime.ps1, 2_build_deploy_zip.ps1, requirements.txt | в репо |
 | `scripts/` | одноразовые утилиты: strip_vision_gguf.py, grls_to_sqlite.py, inn_to_en.py, patch_gguf_kv.py | в репо |
 | `tests/` | оффлайн-тесты + goldens.jsonl (живая регрессия) | в репо |
-| `docs/` | architecture.md — авторитетное описание архитектуры; examples/ — примеры для проверки руками | в репо |
+| `docs/` | architecture.md — авторитетное описание архитектуры; examples.md — примеры для проверки руками | в репо |
 | `models/` | chat-шаблоны answerer.jinja / labeler.jinja | в репо |
 | `models/*.gguf` | веса моделей | не в git; см. «Быстрый старт», пины в `deploy/*-pin.txt` |
 | `data/docs_meta.json` | метаданные 757 клинических руководств | в репо; официальные руководства Минздрава |
