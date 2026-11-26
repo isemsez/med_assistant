@@ -9,8 +9,8 @@ from medassistant.audit import Audit, TS_FMT, utc_ts
 
 class TestTsFormat(unittest.TestCase):
     def test_utc_ts_moscow_local_format(self):
-        # owner decision 2026-10-20: "2026/10/17-14:33:45", Moscow local,
-        # no offset suffix — and stats._parse_ts round-trips it exactly
+        # "2026/10/17-14:33:45", Moscow local, no offset suffix (owner
+        # decision) — and stats._parse_ts round-trips it exactly
         ts = utc_ts()
         self.assertRegex(ts, r"^\d{4}/\d{2}/\d{2}-\d{2}:\d{2}:\d{2}$")
         dt = datetime.datetime.strptime(ts, TS_FMT)

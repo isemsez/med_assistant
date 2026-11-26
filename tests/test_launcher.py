@@ -5,10 +5,10 @@ from medassistant import launcher
 
 
 class TestGpuPatternClassification(unittest.TestCase):
-    """dGPU-only heuristic (owner decision 2026-10-18): bare 'Arc' matches
-    Intel Core Ultra *integrated* 'Arc Graphics' — require the A#/B# product
-    letter. iGPUs (Intel 'Arc Graphics', Iris, Radeon 7xxM, bare Radeon)
-    deliberately do NOT match."""
+    """dGPU-only heuristic (owner decision): bare 'Arc' matches Intel Core
+    Ultra *integrated* 'Arc Graphics' — require the A#/B# product letter.
+    iGPUs (Intel 'Arc Graphics', Iris, Radeon 7xxM, bare Radeon) deliberately
+    do NOT match."""
 
     def test_discrete_nvidia_matches(self):
         self.assertTrue(launcher.is_discrete_gpu("NVIDIA GeForce RTX 4060"))

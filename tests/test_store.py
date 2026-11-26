@@ -47,8 +47,8 @@ class TestStore(unittest.TestCase):
         self.assertIsNone(msgs[2]["reasoning"])
 
     def test_drug_map_roundtrip(self):
-        # МНН matches persist on USER rows (owner decision 2026-10-13):
-        # the .sources.drug block survives reloads
+        # МНН matches persist on USER rows: the .sources.drug block
+        # survives reloads
         sid = self.store.create_session()
         self.store.add_message(
             sid, "user", "что есть в сорбифере",
@@ -194,8 +194,8 @@ class TestStore(unittest.TestCase):
         self.assertEqual(len(self.store.get_messages(s1)), 1)
 
     def test_delete_message_removes_exactly_one_row(self):
-        # owner review 2026-11-13: stop cleanup is an exact-id delete — a
-        # late-unwinding stopped turn must never eat a newer turn's rows
+        # stop cleanup is an exact-id delete — a late-unwinding stopped turn
+        # must never eat a newer turn's rows
         sid = self.store.create_session()
         m1 = self.store.add_message(sid, "user", "вопрос 1")
         m2 = self.store.add_message(sid, "user", "вопрос 2 (re-send)")

@@ -3,14 +3,13 @@ import unittest
 from medassistant import config
 from medassistant.loopguard import LoopGuard
 
-# the observed medgemma failure (2026-10-06): verbatim phrase cycling,
-# the same unit emitted back-to-back until the budget dies
+# the observed medgemma failure: verbatim phrase cycling, the same unit
+# emitted back-to-back until the budget dies
 LOOP_PHRASE = "негиперпигментационные, негиперкератотические, "
 
-# the observed false abort (2026-10-14): DIFFERENT questions sharing one
-# long answer suffix from the card's example section — recurring but
-# never consecutive, so the old anywhere-in-window detector killed a
-# healthy stream
+# the observed false abort: DIFFERENT questions sharing one long answer
+# suffix from the card's example section — recurring but never consecutive,
+# so an anywhere-in-window detector kills a healthy stream
 SHARED_SUFFIX = ('м и изосорбида мононитрат 20 мг 2 раза в сутки."'
                  "\n*   **Doctor:**")
 SCATTERED = "".join(
@@ -42,8 +41,8 @@ class TestLoopGuard(unittest.TestCase):
         self.assertIsNotNone(reason)
 
     def test_silent_on_scattered_repeats(self):
-        # regression (2026-10-14): shared suffixes across distinct items
-        # must NOT trip — only back-to-back repetition is a loop
+        # shared suffixes across distinct items must NOT trip — only
+        # back-to-back repetition is a loop
         self.assertIsNone(self.guard.feed(SCATTERED))
 
     def test_silent_on_flowing_text(self):
@@ -77,8 +76,8 @@ class TestLoopGuard(unittest.TestCase):
         self.assertEqual(self.guard.tail, "abc")
 
     def test_tail_keeps_last_n_chars_fed(self):
-        # 2026-10-24: the audit `tail` field must survive the whole looped
-        # thinking up to tail_chars — the last chars fed, not a snippet
+        # the audit `tail` field must survive the whole looped thinking up
+        # to tail_chars — the last chars fed, not a snippet
         guard = LoopGuard(min_unit=8, repeats=3, window_chars=4096,
                           tail_chars=50)
         guard.feed("A" * 30)
@@ -102,9 +101,9 @@ class TestConfigDefaults(unittest.TestCase):
         self.assertEqual(config.LOOP_WINDOW_CHARS, 4096)
         self.assertEqual(config.LOOP_RETRIES, 1)
         self.assertEqual(config.LOOP_RETRY_FREQ_PENALTY, 0.5)
-        # loop-retry DRY sampler (2026-10-24): llama.cpp per-request dry_*,
-        # breaker default U+241E (never emitted — the \n : " * defaults
-        # reset matching inside loop units containing those chars)
+        # loop-retry DRY sampler: llama.cpp per-request dry_*, breaker
+        # default U+241E (never emitted — the \n : " * defaults reset
+        # matching inside loop units containing those chars)
         self.assertEqual(config.LOOP_RETRY_DRY_MULTIPLIER, 0.8)
         self.assertEqual(config.LOOP_RETRY_DRY_BASE, 1.75)
         self.assertEqual(config.LOOP_RETRY_DRY_ALLOWED_LENGTH, 2)

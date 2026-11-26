@@ -97,8 +97,8 @@ SECTIONS = ("Титульный лист", "Лист уточнённых диа
 
 class TestShippedExamples(unittest.TestCase):
     """The shipped demo set is enumerated dynamically — no hardcoded names
-    to go stale when the demo patients are regenerated (full амбулаторные
-    карты are the attachable cards, owner decision 2026-10-14)."""
+    to go stale when the demo patients are regenerated (the attachable
+    cards are the full амбулаторные карты)."""
 
     def test_cards_ship_within_limit_with_chart_sections(self):
         listed = cards.list_cards(config.CARD_DIR)

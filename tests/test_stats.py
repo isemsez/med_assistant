@@ -14,9 +14,9 @@ def ts(minutes_ago):
 
 
 class TestNewFormatWindow(unittest.TestCase):
-    # the 2026-10-20 audit format ("2026/10/17-14:33:45" Moscow local) must
-    # round-trip through _parse_ts, and legacy ISO lines still inside the
-    # rotation window must mixed-parse unchanged
+    # the audit format ("2026/10/17-14:33:45" Moscow local) must round-trip
+    # through _parse_ts, and legacy ISO lines still inside the rotation
+    # window must mixed-parse unchanged
     KILO_DAY = datetime.datetime(2026, 10, 17, 14, 33, 45)
 
     def setUp(self):
@@ -149,9 +149,9 @@ if __name__ == "__main__":
 
 
 class TestParseCache(unittest.TestCase):
-    # owner review 2026-11-13: /api/stats re-parsed the WHOLE audit trail per
-    # request (30 s admin refresh) — parsed records are now memoized per file
-    # by (size, mtime_ns); the days filter still runs per call.
+    # /api/stats re-parsed the WHOLE audit trail per request (30 s admin
+    # refresh) — parsed records are memoized per file by (size, mtime_ns);
+    # the days filter still runs per call.
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

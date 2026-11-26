@@ -25,8 +25,8 @@ class TestDocTexts(unittest.TestCase):
         self.assertEqual(gindex.doc_texts({"name": "", "mkb_names": ""}), [])
 
     def test_icd_parenthetical_stripped_from_variants(self):
-        # trailing ICD-code annotation noise must not reach the embedder
-        # (2026-10-16: it cost the exact-match variant ~0.16 of similarity)
+        # trailing ICD-code annotation noise must not reach the embedder —
+        # it costs the exact-match variant similarity
         self.assertEqual(
             gindex.doc_texts({"name": "Х",
                               "mkb_names": "Диабетическая полиневропатия "
@@ -70,7 +70,7 @@ class TestSearchVectors(unittest.TestCase):
 
     def test_card_carries_matched_text(self):
         # `matched` shows the labeler WHICH indexed text pulled the candidate
-        # in (name or МКБ variant) — scores stay display-free (2026-10-16)
+        # in (name or МКБ variant) — scores stay display-free
         cards = self.idx.search_vectors([e(4, 0, 0.5, 0.5)], top_k=5)
         top = next(c for c in cards if c["code_version"] == "1_1")
         self.assertEqual(top["matched"], " Grip")

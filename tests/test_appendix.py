@@ -61,9 +61,9 @@ class TestResolvePicks(unittest.TestCase):
             self.assertEqual(picks[0]["path"], str(root / "2_1_ХСН.pdf"))
 
     def test_age_rides_on_the_pick(self):
-        # owner catch 2026-10-21: same-NAME adult/pediatric register
-        # pairs — the audience must travel with the pick so the renderer
-        # can mark it; rows without age (old payloads/fakes) stay bare
+        # same-NAME adult/pediatric register pairs (owner catch) — the
+        # audience must travel with the pick so the renderer can mark it;
+        # rows without age (old payloads/fakes) stay bare
         kids = appendix.resolve_picks(["5_1"], DOCS)[0]
         self.assertEqual(kids["age"], "Дети")
         self.assertNotIn("age", appendix.resolve_picks(["2_1"], DOCS)[0])
@@ -159,8 +159,8 @@ if __name__ == "__main__":
 
 
 class TestFilteredOutCacheKey(unittest.TestCase):
-    # owner review 2026-11-13: rows ship the server's verdict-key form so the
-    # client stops re-implementing norm_disease
+    # rows ship the server's verdict-key form so the client does not
+    # re-implement norm_disease
     def test_cache_key_normalized(self):
         cands = [("ХСН Ёлка", [{"code_version": "1_1", "name": "n",
                                 "url": "/x"}])]

@@ -1,7 +1,7 @@
-"""Pair-verdict select cache (owner decision 2026-10-26): per
-(disease, audience bucket) -> guideline id verdicts, frozen in
-data/select_cache.yaml — right attaches, wrong shows grayed; a machine
-write never overwrites a human revision; 👎 toggles, 👍 confirms once.
+"""Pair-verdict select cache: per (disease, audience bucket) -> guideline
+id verdicts, frozen in data/select_cache.yaml — right attaches, wrong shows
+grayed; a machine write never overwrites a human revision; 👎 toggles, 👍
+confirms once.
 """
 
 import tempfile
@@ -71,9 +71,9 @@ class TestSelectCache(unittest.TestCase):
                          {"verdict": "right", "human": True})
 
     def test_forget_removes_one_pair_only(self):
-        # ↻ (owner decision 2026-10-26 evening): ONE pair becomes unknown —
-        # the next turn's selector re-judges exactly it — while sibling
-        # pairs, other audience buckets and other diseases stay intact
+        # forget («· из кэша»): ONE pair becomes unknown — the next turn's
+        # selector re-judges exactly it — while sibling pairs, other
+        # audience buckets and other diseases stay intact
         c = SelectCache(self.path, self.sha)
         c.put_machine("ХСН", "none", {"2_1": "right", "1_1": "wrong"})
         c.negate("ХСН", "none", "3_1", "right")  # human — goes the same way

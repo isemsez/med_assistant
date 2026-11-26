@@ -75,8 +75,8 @@ class TestLoadGoldens(unittest.TestCase):
             regression.load_goldens(Path("nope.jsonl"))
 
     def test_skip_field_preserved_by_loader(self):
-        # owner decision 2026-10-25: "skip" rides along, tier detection
-        # is unaffected — the runner, not the loader, honors it
+        # "skip" rides along, tier detection is unaffected (owner decision)
+        # — the runner, not the loader, honors it
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "g.jsonl"
             p.write_text('{"question": "q", "expect_status": "no_disease",'
@@ -145,8 +145,8 @@ class TestFullRow(unittest.TestCase):
         self.assertIn("empty", detail)
 
     def test_select_loop_fails_row_even_with_correct_picks(self):
-        # 2026-10-21 (owner): a select thinking loop is a FAILED full-tier
-        # row even when the title guard or auto-pick shipped correct picks
+        # a select thinking loop is a FAILED full-tier row (owner decision)
+        # even when the title guard or auto-pick shipped correct picks
         # afterwards — the runtime degrades gracefully, the golden set
         # demands a healthy selector, nothing is "greenified"
         with tempfile.TemporaryDirectory() as tmp:
@@ -179,9 +179,9 @@ class TestFullRow(unittest.TestCase):
         self.assertTrue(ok)
 
     def test_over_pick_fails_row(self):
-        # 2026-10-21: the per-group 4B selector rubber-stamps (live: all
-        # candidates picked) — expect_picks_max fails the row even when
-        # the expected guideline is somewhere in the pile
+        # the per-group 4B selector can rubber-stamp (all candidates picked)
+        # — expect_picks_max fails the row even when the expected guideline
+        # is somewhere in the pile
         row = {"question": "q?", "expect_name_contains": "недостаточн",
                "expect_picks_max": 2}
         pipe = FakePipe(result=make_result(picks=[
@@ -204,8 +204,8 @@ if __name__ == "__main__":
 
 class TestSkipRows(unittest.TestCase):
     def test_skip_row_skipped_and_not_counted(self):
-        # owner decision 2026-10-25: a "skip" row prints [SKIP] + reason,
-        # leaves the pass/fail count and the exit code alone
+        # a "skip" row prints [SKIP] + reason, leaves the pass/fail count
+        # and the exit code alone (owner decision)
         rows = [
             {"disease": "ХСН", "expect_name_contains": "недостаточн",
              "_tier": "search"},

@@ -26,8 +26,8 @@ ROWS = [
     ("Железо Комплекс", "Железа фумарат"),
     ("Кагоцел®", "~"),                              # placeholder МНН: not keyed
     ("Истуриса®", "Осилодростат"),  # vowel-final key «истурис»
-    # disease-stem brand names (2026-10-15 stoplist work): keys collide
-    # with inflected disease words in the dict tier and/or at dist 1
+    # disease-stem brand names: keys collide with inflected disease words
+    # in the dict tier
     ("Артрозан", "Мелоксикам"),                     # key «артроза»
     ("Артра", "Глюкозамин+Хондроитина сульфат"),    # key «артр»
     ("Витамин D3", "Колекальциферол"),              # key «витами»
@@ -35,11 +35,10 @@ ROWS = [
     ("Диабетон МВ", "Гликлазид"),                   # key «диабето»
     ("ПОДАГРУМ", "Фебуксостат"),                    # key «подагру»
     ("Подагрель", "Фебуксостат"),                   # key «подагрел»
-    # 2026-10-16..17 incidents: ordinary question words prefix-matched
-    # short keys — «максимальной» -> «мак» (МАК-ПАС), «эффект» ->
-    # «эффек» (ЭФФЕКС), «анестетик» -> «анеста» (АНЕСТА-А);
-    # «антибиотик»/«азотемия» were latent. The 2026-10-17 endings
-    # whitelist kills the class; these rows pin it down.
+    # ordinary question words that prefix-matched short keys —
+    # «максимальной» -> «мак» (МАК-ПАС), «эффект» -> «эффек» (ЭФФЕКС),
+    # «анестетик» -> «анеста» (АНЕСТА-А); «антибиотик»/«азотемия» were
+    # latent. The endings whitelist kills the class; these rows pin it down.
     ("МАК-ПАС®", "Аминосалициловая кислота"),       # key «мак»
     ("ЭФФЕКС® Силденафил", "Силденафил"),           # key «эффек», ambiguous
     ("ЭФФЕКС® Трибулус", "Якорцев стелющихся травы экстракт"),
@@ -189,12 +188,10 @@ class TestAliases(unittest.TestCase):
 
 
 class TestNoTypoTier(unittest.TestCase):
-    """The Levenshtein typo tier was removed (owner decision 2026-10-17):
-    across the whole live history it caught zero real typos and produced
-    one documented false positive («перкуссии»→Пертуссин, 2026-10-15),
-    while dist-1 kept admitting common words («панкреатит»→Панкреатин).
-    A recurring doctor typo now gets a curated alias in
-    data/drug_aliases.yaml."""
+    """No fuzzy typo tier: it caught zero real typos and produced false
+    positives («перкуссии»→Пертуссин) while admitting common words
+    («панкреатит»→Панкреатин). A recurring doctor typo gets a curated alias
+    in data/drug_aliases.yaml."""
 
     def test_one_edit_typo_never_grounds(self):
         self.assertEqual(dmap().lookup("дозировка азитромица"), [])
@@ -205,8 +202,7 @@ class TestNoTypoTier(unittest.TestCase):
         self.assertEqual(dmap().lookup("нурофкн дозировка"), [])
 
     def test_common_words_stay_silent(self):
-        # «перкуссии» (2026-10-15 incident) and «историю»: no tier left
-        # that could match them
+        # «перкуссии» and «историю»: no tier left that could match them
         self.assertEqual(
             dmap().lookup("как тона могут меняться при перкуссии"), [])
         self.assertEqual(
@@ -214,10 +210,10 @@ class TestNoTypoTier(unittest.TestCase):
 
 
 class TestStemStoplist(unittest.TestCase):
-    """Disease-stem collisions (owner decision 2026-10-15): brand names
-    built on disease stems collide with inflected disease words in the
-    dict tier. Exact stoplist tokens suppress the disease
-    forms; drug inflections are distinct tokens and still ground."""
+    """Disease-stem collisions: brand names built on disease stems collide
+    with inflected disease words in the dict tier. Exact stoplist tokens
+    suppress the disease forms; drug inflections are distinct tokens and
+    still ground."""
 
     def test_disease_forms_never_ground(self):
         for q in ("лечение артроза", "что делать при артрозе",
@@ -248,10 +244,8 @@ class TestEndingsGuard(unittest.TestCase):
     """A token grounds a dict key only as a real inflected form of the
     key's original first word: the exact word, word+ending, or a
     vowel/ь/й-final word minus that letter + ending — endings from the
-    closed ENDINGS set (owner decision 2026-10-17, replacing the
-    2026-10-16 word+≤3 length cap that «анестетик» = «анеста»+3 slipped
-    through). Ordinary words with non-ending tails never ground; real
-    forms of real names always do."""
+    closed ENDINGS set (owner decision). Ordinary words with non-ending
+    tails never ground; real forms of real names always do."""
 
     QUESTION_67 = ("Для этого пациента что предпочтительнее — габапентин "
                    "или дулоксетин, и почему? С какой схемы титрования "
@@ -270,8 +264,8 @@ class TestEndingsGuard(unittest.TestCase):
                   "антибиотик при ангине",
                   "антикоагулянтов дозировка",
                   "азотемия что это",
-                  # session 70 (2026-10-16): «анестетик» = «анеста»+3 —
-                  # «етик» is not an ending (also stoplisted)
+                  # «анестетик» = «анеста»+3 — «етик» is not an ending
+                  # (also stoplisted)
                   "если он местный анестетик, тогда где он применяется"):
             self.assertEqual(dmap().lookup(q), [], q)
 

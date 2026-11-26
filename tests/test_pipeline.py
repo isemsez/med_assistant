@@ -242,10 +242,10 @@ class TestAutoPick(unittest.TestCase):
 
 
 class TestAutoPickCacheFreeze(unittest.TestCase):
-    """Owner review 2026-11-13: an auto-picked turn settles only what it
-    picked — candidates the labeler never judged stay unknown (freezing
-    them wrong poisoned the «из кэша» re-judge promise) — and the audience
-    guard completes a half-picked pair even on the auto path."""
+    """An auto-picked turn settles only what it picked — candidates the
+    labeler never judged stay unknown (freezing them wrong would defeat the
+    «из кэша» re-judge promise) — and the audience guard completes a
+    half-picked pair even on the auto path."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -324,9 +324,9 @@ class TestAutoPickCacheFreeze(unittest.TestCase):
 
 
 class TestLabelerFallbackStatus(unittest.TestCase):
-    """Status-based json_mode fallback (owner review 2026-11-13): only a 4xx
-    REJECTION triggers it — 429-exhaustion propagates instead of silently
-    re-issuing an unconstrained call (the old substring "HTTP 4" matched it)."""
+    """Status-based json_mode fallback (owner review): only a 4xx REJECTION
+    triggers it — 429-exhaustion propagates instead of silently re-issuing
+    an unconstrained call."""
 
     SCHEMA = {"type": "object",
               "properties": {"diseases": {"type": "array",
@@ -576,15 +576,14 @@ class TestManualAppendix(unittest.TestCase):
 
 
 class TestSelectCoTSchema(unittest.TestCase):
-    """Owner decision 2026-10-20 (root-cause fix for empty picks): the
-    grammar forces the first generated token to be "{", so the selector
-    cannot re-open think before the JSON — it reasons INSIDE the constrained
-    JSON instead: a required "reasoning" string property emitted FIRST
-    (GBNF property order = dict insertion order). The parser stays lenient:
-    picks-only output (test fakes, CLI answer files) keeps parsing.
-    Since 2026-10-21 selection is ONE CALL PER TITLE GROUP (owner
-    decision: the 4B enumerates 1-2 items reliably, never 5 mixed; the
-    adult/pediatric pair shares its call — the audience choice is
+    """The grammar forces the first generated token to be "{", so the
+    selector cannot re-open think before the JSON — it reasons INSIDE the
+    constrained JSON instead: a required "reasoning" string property
+    emitted FIRST (GBNF property order = dict insertion order; owner
+    decision). The parser stays lenient: picks-only output (test fakes,
+    CLI answer files) keeps parsing. Selection is ONE CALL PER TITLE GROUP
+    (owner decision: the 4B enumerates 1-2 items reliably, never 5 mixed;
+    the adult/pediatric pair shares its call — the audience choice is
     comparative), so CARDS (two titles) means two calls, each schema
     scoped to its own group."""
 
@@ -635,12 +634,10 @@ class TestSelectCoTSchema(unittest.TestCase):
 
 
 class TestSelectReasoningBudget(unittest.TestCase):
-    """2026-10-20: the 700-char grammar cap could not mathematically fit a
-    5-candidate enumeration (~140-173 chars per verdict item, five ≈ 730+) —
-    the clamp slammed shut mid-list and shipped picks contradicting the lost
-    verdicts. Cap raised to SELECT_REASONING_MAXLEN = 1400 and the verdict
-    skeleton made terse («подходит или не подходит», no «почему») so a real
-    enumeration lands ~500 chars, far under the cap."""
+    """The grammar cap on the select reasoning (SELECT_REASONING_MAXLEN =
+    1400) must fit a 5-candidate enumeration of terse verdicts («подходит
+    или не подходит», no «почему») — a real enumeration lands far under the
+    cap, so the clamp never cuts verdicts off mid-list."""
 
     def test_verdict_skeletons_are_terse(self):
         from medassistant import prompts
@@ -687,11 +684,10 @@ class TestSelectReasoningBudget(unittest.TestCase):
         self.assertNotIn("reasoning_truncated", sel[0])
 
     def test_token_cap_lets_char_clamp_close_the_json(self):
-        # 2026-10-21 canary: a degenerate short-item echo runs 1.75
-        # chars/token (prose measured ~2.3), so 1400 chars can need 800+
-        # tokens — the 768 cap chopped the string at 1347 chars BEFORE the
-        # grammar clamp could close it (unclosed object, select_error).
-        # The default must keep the char clamp authoritative (+ picks).
+        # a degenerate short-item echo runs ~1.75 chars/token, so 1400
+        # chars can need 800+ tokens — a smaller generation cap chops the
+        # string BEFORE the grammar clamp closes it (unclosed object,
+        # select_error). The default must keep the char clamp authoritative
         from medassistant import config
         from medassistant.pipeline import SELECT_REASONING_MAXLEN
         self.assertGreaterEqual(
@@ -701,12 +697,9 @@ class TestSelectReasoningBudget(unittest.TestCase):
 
 
 class TestSelectMatchedSharedTermSuppressed(unittest.TestCase):
-    """2026-10-21: a matched term annotating several candidates is
-    non-discriminative and fueled the select echo loop («Синдром
-    «гистаминовой» головной боли» on 3 of 5 lines -> 5x echo in the
-    reasoning; 23x without grammar, ~50x think-loop under the answerer
-    template). Shared terms are printed on NO line; unique ones keep the
-    2026-10-16 sound-alike protection."""
+    """A matched term annotating several candidates is non-discriminative
+    and fueled the select echo loop. Shared terms are printed on NO line;
+    unique ones keep the sound-alike protection."""
 
     def _user(self, cards):
         from medassistant.pipeline import _select_user
@@ -744,11 +737,11 @@ class TestSelectMatchedSharedTermSuppressed(unittest.TestCase):
                       "«Редкий термин»)", user)
 
     def test_term_equal_to_own_name_not_counted_as_shared(self):
-        # m == name never annotates its own line (2026-10-16 rule) and its
-        # term counts once for the OTHER candidate: the parenthetical text
-        # appears a single time in the prompt, so it keeps the sound-alike
-        # signal («совпавший термин: «ХСН»» says this candidate surfaced
-        # via text identical to 1_1's name)
+        # m == name never annotates its own line, and its term counts once
+        # for the OTHER candidate: the parenthetical text appears a single
+        # time in the prompt, so it keeps the sound-alike signal
+        # («совпавший термин: «ХСН»» says this candidate surfaced via text
+        # identical to 1_1's name)
         cards = [{"code_version": "1_1", "name": "ХСН", "matched": "ХСН"},
                  {"code_version": "2_1", "name": "СН (новая)",
                   "matched": "ХСН"}]
@@ -764,14 +757,14 @@ class TestSelectMatchedSharedTermSuppressed(unittest.TestCase):
 
 
 class TestSelectReasoningLoopGuard(unittest.TestCase):
-    """2026-10-21: both live select degenerations were thinking loops in
-    the answerer-watchdog sense — a verbatim tail-spin (loopguard reuse)
-    and a numbered echo (same item body under «1.», «2.»…, which LoopGuard
-    cannot see because the numbers break the back-to-back run; it also
-    survives a cap-clamped tail — the clamp chops the final copy
-    mid-word). A looped reasoning judged nothing: its picks are dropped
-    (`labeler_select_loop` audit row), the title guard stays the only
-    net, and nothing is retried."""
+    """Both select degenerations are thinking loops in the
+    answerer-watchdog sense — a verbatim tail-spin (loopguard reuse) and a
+    numbered echo (same item body under «1.», «2.»…, which LoopGuard cannot
+    see because the numbers break the back-to-back run; it also survives a
+    cap-clamped tail — the clamp chops the final copy mid-word). A looped
+    reasoning judged nothing: its picks are dropped (`labeler_select_loop`
+    audit row), the title guard stays the only net, and nothing is
+    retried."""
 
     def _run(self, raw, disease="мигрень"):
         # «мигрень» appears in no CARDS title -> the title guard cannot
@@ -830,9 +823,9 @@ class TestSelectReasoningLoopGuard(unittest.TestCase):
         self.assertTrue(loop[0]["reason"].startswith("unit"))
 
     def test_cyclic_enumeration_dropped(self):
-        # live 2026-10-21, deduped-candidate probe: the model enumerated
-        # the 3 candidates CORRECTLY but cyclically 4x over — [A,B,C]x4 —
-        # consecutive identity cannot see it, block periodicity can
+        # the model can enumerate the candidates CORRECTLY but cyclically
+        # — [A,B,C]x4 — consecutive identity cannot see it, block
+        # periodicity can
         raw = ('{"reasoning": "1. 2_1 — ХСН — подходит. 2. 1_1 — Грипп — '
                'подходит. 3. 3_1 — Рак — не подходит. '
                '4. 2_1 — ХСН — подходит. 5. 1_1 — Грипп — подходит. '
@@ -955,10 +948,10 @@ class TestSelectReasoningLoopGuard(unittest.TestCase):
         stages = [r["stage"] for r in recs]
         # age era: the adult/pediatric pairs reach the selector intact
         self.assertNotIn("search_dedup", stages)
-        # per-group calls (owner decision 2026-10-21): 3 title groups ->
-        # 3 prompts; the adult/pediatric PAIR shares ONE call (the
-        # audience choice is comparative), and each prompt lists only its
-        # own group with visible ages
+        # per-group calls (owner decision): 3 title groups -> 3 prompts;
+        # the adult/pediatric PAIR shares ONE call (the audience choice is
+        # comparative), and each prompt lists only its own group with
+        # visible ages
         users = seen["users"]
         self.assertEqual(len(users), 3)
         pair_user = [u for u in users if "810_1" in u and "162_3" in u]
@@ -990,15 +983,14 @@ class TestSelectReasoningLoopGuard(unittest.TestCase):
 
 
 class TestSearchDedup(unittest.TestCase):
-    """2026-10-21, reworked same day after the owner catch: the register's
-    same-NAME pairs are ADULT/PEDIATRIC versions (810_1 «Головная боль
-    напряжения» = Дети, 162_3 = Взрослые; 24 such pairs, zero same-name-
-    same-audience docs) — a title-only collapse merged them and shipped
-    the CHILDREN'S doc to an adult question. The collapse now keys on
+    """The register's same-NAME pairs are ADULT/PEDIATRIC versions (810_1
+    «Головная боль напряжения» = Дети, 162_3 = Взрослые; 24 such pairs, no
+    same-name-same-audience docs) — a title-only collapse merged them and
+    shipped the CHILDREN'S doc to an adult question. The collapse keys on
     (title, audience): it merges nothing today, stays armed for future
     same-audience register duplicates. The age is enriched onto the cards
-    from docs_meta and rendered in the select prompt so rule 4 can work
-    and the lines of a pair are no longer identical-looking."""
+    from docs_meta and rendered in the select prompt so rule 4 can work and
+    the lines of a pair are no longer identical-looking."""
 
     REAL_CARDS = [
         {"code_version": "810_1", "name": "Головная боль напряжения",
@@ -1034,12 +1026,12 @@ class TestSearchDedup(unittest.TestCase):
             _dedup_key("Головная боль напряжения", "Взрослые"))
 
     def test_real_turn_pair_completes_to_both(self):
-        # the live 2026-10-21 turn, end to end with real ages: no
-        # collapse, no auto-pick (0.0448 gap) — three per-group calls on
-        # age-marked candidates; under the owner doctrine (2026-10-21
-        # evening: unclear audience -> BOTH versions, the doctor chooses)
-        # even an adult-only pick is completed with the детские twin,
-        # and the appendix marks which one is pediatric
+        # the live turn, end to end with real ages: no collapse, no
+        # auto-pick (0.0448 gap) — three per-group calls on age-marked
+        # candidates; under the owner doctrine (unclear audience -> BOTH
+        # versions, the doctor chooses) even an adult-only pick is completed
+        # with the детские twin, and the appendix marks which one is
+        # pediatric
         import json
         users = []
 
@@ -1157,12 +1149,11 @@ class TestSearchDedup(unittest.TestCase):
 
 
 class TestAudienceComplete(unittest.TestCase):
-    """Owner doctrine 2026-10-21 evening: when the turn names NO audience,
-    a same-NAME adult/pediatric pair attaches BOTH versions — the doctor
-    chooses himself. The 4B stamps one side unpredictably (live: ГБН pair
-    returned only 810_1 дети, dropping 162_3 взрослые), so a half-picked
-    pair is completed deterministically; any audience wording in the turn
-    stands the guard down (rule 4 then decides)."""
+    """Owner doctrine: when the turn names NO audience, a same-NAME
+    adult/pediatric pair attaches BOTH versions — the doctor chooses
+    himself. The 4B stamps one side unpredictably, so a half-picked pair is
+    completed deterministically; any audience wording in the turn stands
+    the guard down (rule 4 then decides)."""
 
     REAL_CARDS = TestSearchDedup.REAL_CARDS
 
@@ -1301,9 +1292,9 @@ class TestDrugContext(unittest.TestCase):
                       " кислота (ascorbic acid)"}]
 
     def test_drug_ps_lands_before_question_and_card(self):
-        # owner decision 2026-10-17: the register note precedes the question
-        # so the thinking's English paraphrase of «валидол» cannot outrun
-        # the МНН binding (валидол -> "valium" -> diazepam pharmacology)
+        # the register note precedes the question (owner decision) so the
+        # thinking's English paraphrase of «валидол» cannot outrun the МНН
+        # binding (валидол -> "valium" -> diazepam pharmacology)
         pipe = make_pipe()
         msgs = pipe._messages(Q, None, card=("Иванов ИИ", "текст карты"),
                               drug=self.MATCHES)
@@ -1375,9 +1366,9 @@ class TestDrugContext(unittest.TestCase):
 
 
     def test_answerer_prompt_stays_slim(self):
-        # 2026-10-25 aggressive slim: 1722 -> ~1000 chars; МНН 7 -> 3
-        # mentions (rules-check echo fuel, MedGemma runs on one-liner
-        # system prompts). Guards against re-fattening.
+        # the system prompt is kept slim (few rules, few МНН mentions):
+        # MedGemma runs on one-liner system prompts and the fat rules block
+        # was echo fuel. Guards against re-fattening.
         from medassistant import prompts
         self.assertLessEqual(len(prompts.SYSTEM_ANSWERER), 1100)
         self.assertLessEqual(prompts.SYSTEM_ANSWERER.count("МНН"), 3)
@@ -1396,12 +1387,11 @@ class TestPromptSilence(unittest.TestCase):
             self.assertIn("JSON", p)
 
     def test_extract_examples_are_register_absent(self):
-        # 2026-10-25 owner mitigation: extract prompt examples are echoed by
-        # the 4B on administrative answers — an example present in the
-        # register scores >= AUTO_PICK_MIN in search and the echoed example
-        # ships a wrong pdf with no labeler-2 check (ХСН -> 156_2 0.867,
-        # live 2026-10-25); the three register-present names must not creep
-        # back; the specific replacement terms stay unpinned (cheap swaps)
+        # extract prompt examples are echoed by the 4B on administrative
+        # answers — an example present in the register scores >=
+        # AUTO_PICK_MIN in search and the echoed example ships a wrong pdf
+        # with no labeler-2 check; the register-present names must not
+        # creep back; the specific replacement terms stay unpinned
         from medassistant import prompts
         for p in (prompts.SYSTEM_LABELER_EXTRACT,
                   prompts.SYSTEM_LABELER_EXTRACT_QUESTION):
@@ -1411,10 +1401,9 @@ class TestPromptSilence(unittest.TestCase):
                 self.assertNotIn(name, p)
 
     def test_extract_denylist_matches_examples(self):
-        # owner 2026-10-25 mitigation: the denylist must cover the RU terms
-        # living in the extract prompts (examples <-> denylist sync); EN
-        # equivalents ride along uncovered by this check — they cannot
-        # appear in a Russian prompt
+        # the denylist must cover the RU terms living in the extract prompts
+        # (examples <-> denylist sync); EN equivalents ride along uncovered
+        # by this check — they cannot appear in a Russian prompt
         from medassistant import prompts
         body = (prompts.SYSTEM_LABELER_EXTRACT
                 + prompts.SYSTEM_LABELER_EXTRACT_QUESTION
@@ -1425,11 +1414,11 @@ class TestPromptSilence(unittest.TestCase):
             self.assertIn(term, body)
 
     def test_extract_answer_pass_short_circuits(self):
-        # owner decision 2026-10-25 evening: the bare-question pass is a
-        # FALLBACK for empty answers only — a non-empty answer-anchored
-        # extraction is the whole result, the question pass never runs
-        # (speed: one extract call on a normal turn; near-form duplicates
-        # like «инфаркт миокарда»+«инфаркт» no longer double the machinery)
+        # the bare-question pass is a FALLBACK for empty answers only
+        # (owner decision) — a non-empty answer-anchored extraction is the
+        # whole result, the question pass never runs (speed: one extract
+        # call on a normal turn; near-form duplicates no longer double the
+        # machinery)
         from medassistant import prompts
         pipe = make_pipe()
         calls = []
@@ -1449,9 +1438,8 @@ class TestPromptSilence(unittest.TestCase):
 
     def test_extract_question_fallback_on_empty_answer(self):
         # «Да.» to «А при инсульте?» — the answer names no disease, the
-        # bare question is analyzed with the direct prompt (the original
-        # 2026-10-20 case, e77ef04, now code-level); the fallback call is
-        # marked so audit rows distinguish it
+        # bare question is analyzed with the direct prompt; the fallback
+        # call is marked so audit rows distinguish it
         from medassistant import prompts
         pipe = make_pipe()
 
@@ -1480,9 +1468,9 @@ class TestPromptSilence(unittest.TestCase):
 
 
 class TestStreamAnswerLoopRetry(unittest.TestCase):
-    """The thinking-loop watchdog retry (owner decision 2026-10-06):
-    LLMLoopError -> one retry with the anti-repetition nudge, signalled to
-    the consumer as a reasoning_reset event."""
+    """The thinking-loop watchdog retry (owner decision): LLMLoopError ->
+    one retry with the anti-repetition nudge, signalled to the consumer as
+    a reasoning_reset event."""
 
     EP = {"base_url": "http://x", "api_key": "", "model": "m", "extra_body": {}}
 
@@ -1546,9 +1534,9 @@ class TestStreamAnswerLoopRetry(unittest.TestCase):
         self.assertEqual(self.calls, [None, 0.5])
 
     def test_retry_sends_dry_from_config(self):
-        # 2026-10-24: the loop-retry attempt carries per-request dry_* built
-        # from config at call time (patched knobs honored); attempt-0
-        # receives None — its payload stays byte-identical
+        # the loop-retry attempt carries per-request dry_* built from config
+        # at call time (patched knobs honored); attempt-0 receives None —
+        # its payload stays byte-identical
         expected = {"dry_multiplier": 0.8, "dry_base": 1.75,
                     "dry_allowed_length": 2, "dry_penalty_last_n": 64,
                     "dry_sequence_breakers": ["\u241e"]}
@@ -1601,9 +1589,9 @@ class TestStreamAnswerLoopRetry(unittest.TestCase):
         self.assertEqual(recs[0]["retry_dry"], 0.8)
 
     def test_audit_abort_row_carries_tail(self):
-        # 2026-10-24: the looped thinking survives in the audit row — the
-        # raise site (llm.chat_stream) attaches the guard's tail to the
-        # exception; constructed here exactly as it does
+        # the looped thinking survives in the audit row — the raise site
+        # (llm.chat_stream) attaches the guard's tail to the exception;
+        # constructed here exactly as it does
         import json
         looped = "зацикленный фрагмент размышлений. " * 5
         self._fake_chat_stream([
@@ -1635,9 +1623,9 @@ class TestStreamAnswerLoopRetry(unittest.TestCase):
 
 
 class TestStreamAnswerCancel(unittest.TestCase):
-    """stream_answer(cancel=...) passthrough (owner decision 2026-10-15): a
-    user stop reaches llm.chat_stream and raises LLMCancelled out of the
-    generator — never caught by the thinking-loop retry."""
+    """stream_answer(cancel=...) passthrough: a user stop reaches
+    llm.chat_stream and raises LLMCancelled out of the generator — never
+    caught by the thinking-loop retry."""
 
     EP = {"base_url": "http://x", "api_key": "", "model": "m", "extra_body": {}}
 
@@ -1667,9 +1655,9 @@ if __name__ == "__main__":
 
 
 class TestExtractDenylist(unittest.TestCase):
-    """Pre-retrieval denylist (owner decision 2026-10-25): the 4B extract
-    dominantly echoes its own prompt examples on administrative answers —
-    an echo must never reach search/auto-pick/select."""
+    """Pre-retrieval denylist (owner decision): the 4B extract often echoes
+    its own prompt examples on administrative answers — an echo must never
+    reach search/auto-pick/select."""
 
     @staticmethod
     def _rows(tmp):
@@ -1702,10 +1690,9 @@ class TestExtractDenylist(unittest.TestCase):
             ["наследственный гемохроматоз", "marfan syndrome"]), [])
 
     def test_every_extract_pass_filtered(self):
-        # the filter lives in _extract_call, so BOTH _real_extract passes
-        # go through it: the answer pass here is denied down to [] and the
-        # empty-answer FALLBACK pass must be filtered too (2026-10-25
-        # fallback semantics)
+        # the filter lives in _extract_call, so BOTH passes go through it:
+        # the answer pass here is denied down to [] and the empty-answer
+        # FALLBACK pass must be filtered too
         from medassistant import prompts
         pipe = make_pipe()
 
@@ -1735,10 +1722,10 @@ class TestExtractDenylist(unittest.TestCase):
 
 
 class TestSelectCacheWiring(unittest.TestCase):
-    """Pair-verdict cache (owner decision 2026-10-26): a settled selection
-    freezes per-pair verdicts keyed (disease, audience bucket); a fully
-    covered disease skips labeler 2 entirely; a WRONG pair never attaches
-    (it renders grayed among the filtered-out candidates); only
+    """Pair-verdict cache (owner decision): a settled selection freezes
+    per-pair verdicts keyed (disease, audience bucket); a fully covered
+    disease skips labeler 2 entirely; a WRONG pair never attaches (it
+    renders grayed among the filtered-out candidates); only
     session-carrying turns read or write (regression/canary/CLI bypass);
     looped groups are never frozen."""
 
@@ -1886,11 +1873,11 @@ class TestSelectCacheWiring(unittest.TestCase):
                              "the none bucket is untouched")
 
     def test_provisional_cards_carry_known_verdicts(self):
-        # partial coverage (owner catch 2026-10-26 evening): the candidates
-        # block streamed BEFORE the select must show decided pairs in their
-        # decided state — the 👎'd pair grays at once, the cached-right pair
-        # is marked; only unknowns carry no verdict; the STORED payload
-        # (filtered_out) stays unannotated
+        # partial coverage (owner catch): the candidates block streamed
+        # BEFORE the select must show decided pairs in their decided state
+        # — the 👎'd pair grays at once, the cached-right pair is marked;
+        # only unknowns carry no verdict; the STORED payload (filtered_out)
+        # stays unannotated
         with tempfile.TemporaryDirectory() as tmp:
             cards = [{"code_version": "2_1", "name": "ХСН", "score": 0.90},
                      {"code_version": "1_1", "name": "Грипп", "score": 0.88},
@@ -1945,8 +1932,8 @@ class TestSelectCacheWiring(unittest.TestCase):
                              {"verdict": "wrong"})
 
     def test_auto_pick_turn_writes_only_the_pick(self):
-        # owner review 2026-11-13: the auto turn settles the pick but never
-        # freezes the un-judged runner-up wrong («из кэша» re-judge promise)
+        # the auto turn settles the pick but never freezes the un-judged
+        # runner-up wrong («из кэша» re-judge promise)
         with tempfile.TemporaryDirectory() as tmp:
             cards = [{"code_version": "2_1", "name": "ХСН", "score": 0.90},
                      {"code_version": "1_1", "name": "Грипп", "score": 0.70}]
@@ -1979,8 +1966,8 @@ class TestSelectCacheWiring(unittest.TestCase):
 
 
 class TestByDiseaseCacheKey(unittest.TestCase):
-    # owner review 2026-11-13: by_disease payload rows ship the server's
-    # verdict-key form (select_cache.norm_disease) alongside the raw disease
+    # by_disease payload rows ship the server's verdict-key form
+    # (select_cache.norm_disease) alongside the raw disease
     def test_cache_key_in_payload(self):
         pipe = make_pipe()
         res = pipe.run_appendix(Q, A, diseases=["ХСН"])

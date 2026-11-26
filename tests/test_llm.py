@@ -43,9 +43,8 @@ class TestSchemaToGrammar(unittest.TestCase):
         self.assertIn('\\"picks\\"', g)
 
     def test_property_order_is_dict_order(self):
-        # owner decision 2026-10-20: the select schema puts "reasoning" FIRST
-        # so the grammar makes the model reason inside the JSON before picks
-        # (root-cause fix for empty picks under grammar mode)
+        # the select schema puts "reasoning" FIRST so the grammar makes the
+        # model reason inside the JSON before picks (owner decision)
         for props, expected in (
             ({"reasoning": {"type": "string"},
               "picks": {"type": "string"}}, ["reasoning", "picks"]),
@@ -62,9 +61,9 @@ class TestSchemaToGrammar(unittest.TestCase):
                             f"expected {expected} in order")
 
     def test_bounded_string_max_length(self):
-        # owner decision 2026-10-20: the select reasoning field is capped IN
-        # the grammar (maxLength -> bounded repetition) — an unbounded string
-        # can absorb the whole token budget and leave the JSON unclosed
+        # the select reasoning field is capped IN the grammar (maxLength ->
+        # bounded repetition) — an unbounded string can absorb the whole
+        # token budget and leave the JSON unclosed
         g = llm.schema_to_grammar({
             "type": "object",
             "properties": {"reasoning": {"type": "string", "maxLength": 700},
@@ -84,9 +83,8 @@ class TestSchemaToGrammar(unittest.TestCase):
 
     def test_bounded_string_above_llamacpp_repeat_limit_splits(self):
         # the pinned llama.cpp build refuses a GBNF {0,N} repeat with
-        # N > 1000 ("failed to parse grammar"; live 2026-10-20: 700 OK,
-        # 1001 FAIL, bisected max = 1000) — SELECT_REASONING_MAXLEN 1400
-        # is emitted as two adjacent bounded repeats summing to the cap
+        # N > 1000 — SELECT_REASONING_MAXLEN 1400 is emitted as two adjacent
+        # bounded repeats summing to the cap
         g = llm.schema_to_grammar({
             "type": "object",
             "properties": {"reasoning": {"type": "string",
@@ -230,8 +228,7 @@ class TestChat(unittest.TestCase):
             llm.chat(self.EP, [])
 
     def test_error_carries_http_status(self):
-        # owner review 2026-11-13: classification by attribute, not by
-        # substring-matching the message
+        # classification by attribute, not by substring-matching the message
         self._patch([FakeResp(400, text="bad format")])
         try:
             llm.chat(self.EP, [])
@@ -317,9 +314,8 @@ class TestChatStream(unittest.TestCase):
         ])
 
     def test_non_retryable_status_raises_immediately(self):
-        # owner review 2026-11-13: raise_for_status used to land
-        # HTTPStatusError in the generic httpx handler — a deterministic 4xx
-        # burned the whole retry budget; chat_stream now fast-fails like chat()
+        # a deterministic 4xx must not burn the whole retry budget:
+        # chat_stream fast-fails non-retryable rejections like chat()
         self._patch([], status=400)
         with self.assertRaises(llm.LLMError):
             list(llm.chat_stream(self.EP, []))
@@ -367,7 +363,7 @@ class TestChatStream(unittest.TestCase):
         self.assertEqual(list(llm.chat_stream(self.EP, [])),
                          [{"type": "reasoning", "text": "rc"}])
 
-    # -- thinking-loop watchdog (owner decision 2026-10-06) ----------------
+    # -- thinking-loop watchdog (owner decision) ----------------
 
     def _loop_lines(self):
         phrase = "негиперпигментационные, негиперкератотические, "
@@ -388,10 +384,10 @@ class TestChatStream(unittest.TestCase):
         self.assertTrue(events)  # some reasoning streamed before the trip
 
     def test_loop_error_carries_reasoning_tail(self):
-        # 2026-10-24: the audit rows keep the looped thinking via e.tail —
-        # the raise site is its only producer. The tail is everything fed
-        # to the guard: the streamed reasoning plus the delta that tripped
-        # (feed runs before the yield, so the tripping delta never streams)
+        # the audit rows keep the looped thinking via e.tail — the raise
+        # site is its only producer. The tail is everything fed to the
+        # guard: the streamed reasoning plus the delta that tripped (feed
+        # runs before the yield, so the tripping delta never streams)
         from medassistant import config
         self._patch(self._loop_lines())
         events = []
@@ -447,8 +443,8 @@ class TestChatStream(unittest.TestCase):
                          json.loads(self.last_kw["content"]))
 
     def test_dry_in_payload_and_overrides_extra_body(self):
-        # 2026-10-24: the loop-retry dry_* dict lands in the payload and
-        # overrides any same-named extra_body key (retry nudge semantics)
+        # the loop-retry dry_* dict lands in the payload and overrides any
+        # same-named extra_body key (retry nudge semantics)
         dry = {"dry_multiplier": 0.8, "dry_base": 1.75,
                "dry_allowed_length": 2, "dry_penalty_last_n": 64,
                "dry_sequence_breakers": ["\u241e"]}
@@ -557,9 +553,9 @@ class _SSEServer:
 
 
 class TestStreamCancel(unittest.TestCase):
-    """StreamCancel + LLMCancelled (owner decision 2026-10-15): set() drops
-    the live connection so a reader blocked in prefill wakes at once, and a
-    cancelled request is never retried."""
+    """StreamCancel + LLMCancelled: set() drops the live connection so a
+    reader blocked in prefill wakes at once, and a cancelled request is
+    never retried."""
 
     def _endpoint(self, port):
         return {"base_url": f"http://127.0.0.1:{port}", "api_key": "",

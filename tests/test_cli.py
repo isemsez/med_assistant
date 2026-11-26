@@ -94,8 +94,8 @@ class TestAskCard(unittest.TestCase):
         self.assertEqual(pipe.calls[0][4], None)
 
     def test_loop_failure_stage_stop_carries_tail(self):
-        # 2026-10-24: same row shape as the server — the looped thinking
-        # survives on the CLI fatal stage_stop too
+        # same row shape as the server — the looped thinking survives on
+        # the CLI fatal stage_stop too
         from medassistant import llm
         looped = "зацикленный текст " * 4
 

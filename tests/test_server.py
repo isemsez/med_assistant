@@ -232,9 +232,9 @@ class TestChat(Base):
         self.assertEqual(msgs[1]["reasoning"], "мысль")
 
     def test_spaced_thought_prefix_dropped_across_deltas(self):
-        # live llama-server shape (2026-10-20/21 stored rows): the model opens
-        # <think> itself and its first token carries the leading space, so the
-        # marker is " thought\n" — the bare-form strip let it leak through
+        # the live llama-server shape of stored rows: the model opens
+        # <think> itself and its first token carries the leading space, so
+        # the marker is " thought\n"
         self.pipe.answer_events = [
             {"type": "reasoning", "text": " tho"},
             {"type": "reasoning", "text": "ught\nмысль"},
@@ -263,8 +263,8 @@ class TestChat(Base):
     def test_reasoning_reset_clears_thinking(self):
         # watchdog aborted a looped stream upstream; the retry restarts
         # reasoning (stray "thought\n" prefix dropped again) and only the
-        # fresh reasoning is streamed and stored (owner decision 2026-10-06;
-        # the reset carries a visible note since 2026-10-14)
+        # fresh reasoning is streamed and stored (owner decision); the
+        # reset carries a visible note
         self.pipe.answer_events = [
             {"type": "reasoning", "text": "loop"},
             {"type": "reasoning_reset"},
@@ -276,7 +276,7 @@ class TestChat(Base):
                        {"note": "Зациклились размышления — перезапускаю."}),
                       events)
         # reasoning before a reset is cleared (client-side semantics): only
-        # post-reset reasoning counts (owner decision 2026-10-14)
+        # post-reset reasoning counts (owner decision)
         reasoning_parts = []
         for e, d in events:
             if e == "reasoning_reset":
@@ -294,7 +294,7 @@ class TestChat(Base):
         sid, events = self.chat()
         names = [e for e, _ in events]
         # the fatal loop's garbage is dropped with its own note before the
-        # honest failure (owner report 2026-10-14)
+        # honest failure
         self.assertIn(("reasoning_reset",
                        {"note": "Зациклились размышления — генерация "
                                 "прервана."}), events)
@@ -307,10 +307,8 @@ class TestChat(Base):
         self.assertIsNone(done["message_id"])
 
     def test_fatal_loop_stage_stop_carries_tail(self):
-        # 2026-10-24: the looped thinking survives in the fatal stage_stop
-        # row (`tail` = last LOOP_TAIL_CHARS chars; before, only the
-        # 80-char unit snippet inside `error` survived — LoopGuard.tail
-        # had been dead code)
+        # the looped thinking survives in the fatal stage_stop row (`tail`
+        # = last LOOP_TAIL_CHARS chars of the looped reasoning)
         looped = "негиперкератотические, негиперпигментационные, " * 4
         self.pipe.answer_events = llm.LLMLoopError(
             "degenerate reasoning loop: unit x3", tail=looped)
@@ -389,7 +387,7 @@ class TestChat(Base):
 
 
 class TestStop(Base):
-    """User stop of the answerer (owner decision 2026-10-15): POST
+    """User stop of the answerer (owner decision): POST
     /api/sessions/{id}/stop drops the llama-server connection, the stream ends
     with a `stopped` event, and the half-finished turn's rows are deleted
     (undo send). Answerer phase only — completed turns are untouchable."""
@@ -479,8 +477,8 @@ class TestStop(Base):
                          {"ok": True, "stopped": 0})
 
     def test_stop_after_done_keeps_turn(self):
-        # stop is answerer-phase only (owner decision 2026-10-15): a
-        # completed turn and its appendix are untouchable
+        # stop is answerer-phase only (owner decision): a completed turn
+        # and its appendix are untouchable
         sid, _ = self.chat()
         self.assertEqual(self.client.post(f"/api/sessions/{sid}/stop").json(),
                          {"ok": True, "stopped": 0})
@@ -492,11 +490,11 @@ class TestStop(Base):
             self.client.post("/api/sessions/999/stop").status_code, 404)
 
     def test_stopped_turn_cleanup_spares_a_resent_turn(self):
-        # owner review 2026-11-13: the stopped turn owns ONLY its user row —
-        # cleanup is an exact-id delete, so an immediately re-sent turn
-        # survives even when the old stream thread unwinds late (e.g. from a
-        # transport-retry sleep, where the stop flag has no connection to
-        # drop and the finally runs seconds after the stop)
+        # the stopped turn owns ONLY its user row — cleanup is an exact-id
+        # delete, so an immediately re-sent turn survives even when the old
+        # stream thread unwinds late (e.g. from a transport-retry sleep,
+        # where the stop flag has no connection to drop and the finally
+        # runs seconds after the stop)
         sid = self.client.post("/api/sessions", json={"title": ""}).json()["id"]
         self.pipe.answer_mode = "endless"
         r, _ = self._stop(sid)
@@ -725,9 +723,9 @@ class TestStatic(Base):
         self.assertIn("Мед. ассистент", r.text)
 
     def test_js_css_served_no_cache(self):
-        # stale-asset fix (owner decision 2026-10-13; .html added
-        # 2026-10-17 after a cached old index.html + fresh app.js wedged
-        # the composer — session 84): every reload must revalidate
+        # stale-asset fix (owner decision): every reload must revalidate —
+        # a cached old index.html paired with fresh app.js wedged the
+        # composer
         for path in ("/", "/admin", "/app.js", "/util.js", "/style.css"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
@@ -740,10 +738,10 @@ class TestStatic(Base):
 
 
 class TestDrugMapHint(Base):
-    """Register-grounded МНН lookup v2 (owner decision 2026-10-13): the SSE
-    event fires before the first token, the P.S. reaches the answerer, the
-    stored question stays plain, usable matches persist on the user row;
-    placeholder-МНН rows are not keyed, so such names never match."""
+    """Register-grounded МНН lookup: the SSE event fires before the first
+    token, the P.S. reaches the answerer, the stored question stays plain,
+    usable matches persist on the user row; placeholder-МНН rows are not
+    keyed, so such names never match."""
 
     def setUp(self):
         super().setUp()
@@ -850,9 +848,9 @@ class TestStatsAndAdmin(Base):
 
 
 class TestVerdicts(unittest.TestCase):
-    """Pair-verdict revision endpoints (owner decision 2026-10-26): GET
-    dumps the cache for the appendix row rendering, POST applies 👎
-    (negate/toggle) or 👍 (one-time confirm) and audits `select_verdict`."""
+    """Pair-verdict revision endpoints (owner decision): GET dumps the cache
+    for the appendix row rendering, POST applies 👎 (negate/toggle) or 👍
+    (one-time confirm) and audits `select_verdict`."""
 
     def setUp(self):
         from medassistant.select_cache import SelectCache
@@ -901,9 +899,9 @@ class TestVerdicts(unittest.TestCase):
         self.assertEqual(self._post(action="like").status_code, 400)
 
     def test_forget_action(self):
-        # ↻ (owner decision 2026-10-26 evening): action=forget removes ONE
-        # pair's verdict — no `current` needed — and the next turn's live
-        # selector re-judges exactly it; siblings stay cached
+        # forget («· из кэша»): action=forget removes ONE pair's verdict —
+        # no `current` needed — and the next turn's live selector re-judges
+        # exactly it; siblings stay cached
         self._post()                                  # seeds 2_1 human-wrong
         self._post(code_version="1_1", current="right",
                    action="confirm")                  # seeds 1_1 human-right
@@ -945,9 +943,9 @@ if __name__ == "__main__":
 
 
 class TestPdfPayloadAnnotation(Base):
-    # owner review 2026-11-13: pdf user rows ship the server-parsed payload
-    # (split_pdf_prefix is the single authority) — reload rendering stops
-    # re-implementing the pdf-token grammar client-side
+    # pdf user rows ship the server-parsed payload (split_pdf_prefix is
+    # the single authority) — reload rendering does not re-implement the
+    # pdf-token grammar client-side
     def test_pdf_user_row_carries_payload(self):
         sid, events = self.chat("pdf Тестовая рекомендация")
         self.assertIn("kind", [e for e, _ in events])
