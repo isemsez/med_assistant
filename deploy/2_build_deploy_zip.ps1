@@ -51,6 +51,13 @@ foreach ($g in 'medgemma1.5-4b-q4km-text-only.gguf', 'bge-m3-f16.gguf') {
         throw "model GGUF not found: models\$g. Run deploy/fetch_bge.ps1 first."
     }
 }
+# the video presentation ships at the zip root (a gitignored build input,
+# like the models)
+$VideoName = 'med_assistant_presentation.mp4'
+$VideoSrc = Join-Path $RepoRoot $VideoName
+if (-not (Test-Path -LiteralPath $VideoSrc)) {
+    throw "$VideoName not found at the repo root. The zip ships the video presentation; restore the file."
+}
 
 $StagingApp = Join-Path $StagingRoot 'med_assistant'
 if (-not $ZipDir) { $ZipDir = $RepoRoot }
@@ -257,14 +264,15 @@ foreach ($w in $DataWhitelist) {
     }
 }
 
-# --- .env + start-stop.bat + README.txt at zip root --------------------------------
-Write-Host "Copying .env, start-stop.bat and README.txt ..."
+# --- .env + start-stop.bat + README.txt + video presentation at zip root -------
+Write-Host "Copying .env, start-stop.bat, README.txt and the video presentation ..."
 Copy-Item -LiteralPath (Join-Path $RepoRoot '.env') -Destination (Join-Path $StagingApp '.env') -Force
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'start-stop.bat') -Destination (Join-Path $StagingApp 'start-stop.bat') -Force
 $Readme = Join-Path $PSScriptRoot 'README.txt'
 if (Test-Path -LiteralPath $Readme) {
     Copy-Item -LiteralPath $Readme -Destination (Join-Path $StagingApp 'README.txt') -Force
 }
+Copy-Item -LiteralPath $VideoSrc -Destination (Join-Path $StagingApp $VideoName) -Force
 
 # --- dist-manifest.json (pin hash + index stamp) -----------------------------
 $Manifest = [ordered]@{
@@ -283,10 +291,11 @@ $Manifest | ConvertTo-Json -Depth 10 |
     Set-Content -LiteralPath (Join-Path $StagingApp 'dist-manifest.json') -Encoding UTF8 -NoNewline
 
 # --- mark internals Hidden on staging ----------------------------------------
-# Everything except start-stop.bat and README.txt (matching hide_coding_dirs.bat;
-# logs\ is a runtime artifact and cannot be staged). archivers that restore
-# attributes from the zip flag these directly; Explorer extracts rely on
-# launcher\hide_coding_dirs.bat, invoked by start-stop.bat on every run.
+# Everything except start-stop.bat, README.txt and the video presentation
+# (matching hide_coding_dirs.bat; logs\ is a runtime artifact and cannot be
+# staged). archivers that restore attributes from the zip flag these directly;
+# Explorer extracts rely on launcher\hide_coding_dirs.bat, invoked by
+# start-stop.bat on every run.
 Write-Host ""
 Write-Host "Marking internals Hidden on staging..."
 $HideDirs = @('python', 'engine', 'medassistant', 'data', 'launcher', 'models')

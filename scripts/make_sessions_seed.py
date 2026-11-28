@@ -2,26 +2,15 @@
 
 A fresh install has no sessions DB, so the chat list would open empty; the
 web app copies this seed over data/sessions.sqlite at startup (store.
-seed_if_missing). The dev sessions DB is read READ-ONLY and the curated
-conversations are rebuilt on store.SCHEMA. Answer texts and the model's
-reasoning are copied verbatim; everything else is made presentable and
-machine-independent:
+seed_if_missing). The dev sessions DB is read READ-ONLY and the
+conversations listed in SEED are copied UNEDITED (owner decision: ship with
+faults — a small model has its faults): titles, timestamps, card pins, pdf
+zones, answer texts and reasoning exactly as stored. Only the row ids are
+renumbered (sessions 1..N, messages 1..M). The pair-verdict cache is not
+shipped, so a fresh install shows the stored zones as they are.
 
-  ids          sessions and messages renumbered from 1 (listed order)
-  title        from the first surviving question (store.title_from_question)
-               — a rewound first question leaves the stored title stale
-  timestamps   legacy ISO-UTC rows converted to audit.TS_FMT (Moscow wall
-               clock), so the chat list shows one format
-  appendix     picks and filtered candidates re-resolved from the CURRENT
-               register (name, link, audience) in the payload shape the
-               live pipeline stores; `path` is app-root relative (the
-               stored one is the dev machine's absolute path) and
-               `appendix_text` is rendered anew
-
-Per-session corrections are listed in SEED. The pair-verdict select cache is
-not shipped, so the UI shows the stored zones as they are: a guideline the
-owner disliked with 👎 only LOOKS filtered on the dev machine — it has to
-be moved in the payload to stay filtered on a fresh install.
+The build fails loudly on a conversation that would ship a dead link: a pdf
+missing from the register or the corpus, a card file that no longer exists.
 
     python scripts/make_sessions_seed.py
 """
@@ -29,118 +18,37 @@ be moved in the payload to stay filtered on a fresh install.
 import argparse
 import json
 import os
-import re
 import sqlite3
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from medassistant import appendix, config  # noqa: E402
-from medassistant.audit import TS_FMT  # noqa: E402
-from medassistant.select_cache import norm_disease  # noqa: E402
-from medassistant.store import SCHEMA, title_from_question  # noqa: E402
+from medassistant import config  # noqa: E402
+from medassistant.store import SCHEMA  # noqa: E402
 
-# the stored ISO rows are UTC; the app writes Moscow wall clock
-MOSCOW = timezone(timedelta(hours=3))
-
-# The shipped conversations: dev session id -> fixes, in shipping order
-# (oldest first). Fixes:
-#   card_file     the card the conversation was really about
-#   strip_prefix  a prompt-engineering prefix typed before the question
-#   unpick        guideline ids that move from the attached picks to the
-#                 filtered-out candidates
-SEED = [
-    (19, {}),
-    (60, {"card_file": "Смирнова_ЕВ.амбулаторная_карта.md"}),
-    (73, {"strip_prefix": "(Не размышляй, ответь коротко!)\n"}),
-    (110, {"unpick": ["169_2", "295_4"]}),  # «Мигрень» stamped onto грипп
-]
+# The shipped conversations: dev session ids, oldest first.
+SEED = [19, 60, 73, 89, 97, 110]
 
 
-def to_ts(stored):
-    """Stored timestamp -> audit.TS_FMT."""
-    try:
-        datetime.strptime(stored, TS_FMT)
-    except ValueError:
-        return (datetime.fromisoformat(stored).astimezone(MOSCOW)
-                .strftime(TS_FMT))
-    return stored
-
-
-def make_resolver(docs, clinrec_dir):
-    """resolve(ids, where) -> appendix rows as the live pipeline stores them.
-    appendix.resolve_picks drops unknown ids and missing PDFs silently —
-    here that would be a dead link in an example, so it fails loudly."""
-    try:
-        rel_dir = Path(clinrec_dir).resolve().relative_to(config.PROJECT_ROOT)
-    except ValueError:
-        raise SystemExit(f"CLINREC_DIR {clinrec_dir} is outside the project root")
-
-    def resolve(ids, where):
-        rows = appendix.resolve_picks(ids, docs, clinrec_dir)
-        missing = sorted(set(ids) - {r["code_version"] for r in rows})
-        if missing:
-            raise SystemExit(f"{where}: not in the register or PDF missing: "
-                             f"{', '.join(missing)}")
-        for r in rows:
-            r["path"] = (rel_dir / docs[r["code_version"]]["file"]).as_posix()
-        return rows
-
-    return resolve
-
-
-def rebuild_payload(payload, unpick, resolve, where):
-    """Stored appendix payload -> the shape the live pipeline stores today."""
-    if payload["status"] != "ok":
-        return payload  # notes-only payloads carry nothing machine-specific
-    groups = []
-    for g in payload["by_disease"]:
-        picked = [p["code_version"] for p in g["picks"]
-                  if p["code_version"] not in unpick]
-        groups.append({
-            "disease": g["disease"], "audience": "none",
-            "cache_key": norm_disease(g["disease"]),
-            "picks": resolve(picked, where),
-            "auto_pick": bool(g.get("auto_pick")), "cached": False})
-    # candidates per disease in their stored order: the attached picks, the
-    # filtered ones, then the ids moved out of the picks
-    cand_by_disease = []
-    for g in payload["by_disease"]:
-        ids = [p["code_version"] for p in g["picks"]]
-        ids += [f["code_version"] for f in payload["filtered_out"]
-                if f["disease"] == g["disease"]]
-        cand_by_disease.append((g["disease"], resolve(ids, where)))
-    filtered = appendix.filtered_out(groups, cand_by_disease)
-    for f in filtered:
-        f["audience"] = "none"
-    return {**payload, "by_disease": groups, "filtered_out": filtered,
-            "appendix_text": appendix.render_appendix(groups)}
-
-
-def assert_portable(conn):
-    """No dev-machine path may ship: every text column is scanned."""
-    home = str(Path.home()).replace("\\", "/").lower()
-    columns = (("sessions", ("title", "created_at", "updated_at")),
-               ("messages", ("content", "appendix_json", "reasoning",
-                             "drug_map", "created_at")))
-    for table, cols in columns:
-        for col in cols:
-            for (text,) in conn.execute(
-                    f"SELECT {col} FROM {table} WHERE {col} IS NOT NULL"):
-                low = text.replace("\\", "/").lower()
-                if re.search(r"(?<![a-z])[a-z]:/", low) or home in low:
-                    raise SystemExit(f"{table}.{col} carries a machine path: "
-                                     f"{text[:120]}")
-
-
-def strip_prefix(text, prefix):
-    return text[len(prefix):] if prefix and text.startswith(prefix) else text
+def check_links(rows, docs, where):
+    """Every pdf the conversation names must resolve to a file on disk."""
+    for m in rows:
+        if not m["appendix_json"]:
+            continue
+        payload = json.loads(m["appendix_json"])
+        entries = ([p for g in payload["by_disease"] for p in g["picks"]]
+                   + payload["filtered_out"])
+        for e in entries:
+            file = (docs.get(e["code_version"]) or {}).get("file")
+            if not file or not (config.CLINREC_DIR / file).is_file():
+                raise SystemExit(
+                    f"{where}, message {m['id']}: pdf missing for "
+                    f"{e['code_version']} — fix the register/corpus or drop "
+                    f"the session from SEED")
 
 
 def build(src, out):
     docs = config.load_docs_meta()
-    resolve = make_resolver(docs, config.CLINREC_DIR)
     src_conn = sqlite3.connect(
         f"file:{Path(src).resolve().as_posix()}?mode=ro", uri=True)
     src_conn.row_factory = sqlite3.Row
@@ -152,7 +60,7 @@ def build(src, out):
     conn.execute("PRAGMA journal_mode=DELETE")
     conn.executescript(SCHEMA)
     mid = 0
-    for new_id, (dev_id, fixes) in enumerate(SEED, 1):
+    for new_id, dev_id in enumerate(SEED, 1):
         where = f"session {dev_id}"
         sess = src_conn.execute("SELECT * FROM sessions WHERE id=?",
                                 (dev_id,)).fetchone()
@@ -163,49 +71,24 @@ def build(src, out):
             (dev_id,)).fetchall()
         if not rows or rows[0]["role"] != "user":
             raise SystemExit(f"{where}: must open with a user question")
-        prefix = fixes.get("strip_prefix")
-        first_q = strip_prefix(rows[0]["content"], prefix)
-        if prefix and first_q == rows[0]["content"]:
-            raise SystemExit(f"{where}: strip_prefix is not on the first question")
-        card_file = fixes.get("card_file") or sess["card_file"]
-        if card_file and not (config.CARD_DIR / card_file).is_file():
-            raise SystemExit(f"{where}: card file missing: {card_file}")
-        unpick = set(fixes.get("unpick", ()))
-        moved = set()
+        check_links(rows, docs, where)
+        if sess["card_file"] and not (config.CARD_DIR / sess["card_file"]).is_file():
+            raise SystemExit(f"{where}: card file missing: {sess['card_file']}")
 
         conn.execute(
             "INSERT INTO sessions (id, title, created_at, updated_at, card_file) "
             "VALUES (?,?,?,?,?)",
-            (new_id, title_from_question(first_q), to_ts(sess["created_at"]),
-             to_ts(sess["updated_at"]), card_file))
+            (new_id, sess["title"], sess["created_at"], sess["updated_at"],
+             sess["card_file"]))
         for m in rows:
             mid += 1
-            content = (strip_prefix(m["content"], prefix)
-                       if m["role"] == "user" else m["content"])
-            if not content.strip():
-                raise SystemExit(f"{where}: message {m['id']} is empty")
-            appendix_json = None
-            if m["appendix_json"]:
-                payload = json.loads(m["appendix_json"])
-                appendix_json = json.dumps(
-                    rebuild_payload(payload, unpick, resolve,
-                                    f"{where}, message {m['id']}"),
-                    ensure_ascii=False)
-                moved |= ({p["code_version"] for g in payload["by_disease"]
-                           for p in g["picks"]} & unpick)
             conn.execute(
                 "INSERT INTO messages (id, session_id, role, content, "
                 "appendix_json, reasoning, kind, drug_map, created_at) "
                 "VALUES (?,?,?,?,?,?,?,?,?)",
-                (mid, new_id, m["role"], content, appendix_json,
-                 m["reasoning"], m["kind"], m["drug_map"],
-                 to_ts(m["created_at"])))
-        if unpick - moved:
-            raise SystemExit(f"{where}: unpick ids are not among the picks: "
-                             f"{', '.join(sorted(unpick - moved))}")
-
+                (mid, new_id, m["role"], m["content"], m["appendix_json"],
+                 m["reasoning"], m["kind"], m["drug_map"], m["created_at"]))
     conn.commit()
-    assert_portable(conn)
     conn.execute("VACUUM")
     conn.close()
     src_conn.close()
@@ -219,7 +102,7 @@ def report(seed):
         f"file:{Path(seed).resolve().as_posix()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     for s in conn.execute("SELECT * FROM sessions ORDER BY id"):
-        print(f"#{s['id']} «{s['title']}»  {s['updated_at']}"
+        print(f"#{s['id']} «{s['title'].replace(chr(10), ' / ')}»  {s['updated_at']}"
               f"  card={s['card_file'] or '-'}")
         for m in conn.execute(
                 "SELECT * FROM messages WHERE session_id=? ORDER BY id",
@@ -228,7 +111,8 @@ def report(seed):
                 print(f"   Врач: {m['content'].replace(chr(10), ' / ')}")
                 continue
             a = json.loads(m["appendix_json"]) if m["appendix_json"] else {}
-            picks = [f"{p['name']} ({p['code_version']})"
+            picks = [f"{p['name']} ({p['code_version']}"
+                     f"{', дети' if p.get('age') == 'Дети' else ''})"
                      for g in a.get("by_disease", []) for p in g["picks"]]
             print(f"   → {a.get('status')}; pdf: {'; '.join(picks) or '-'};"
                   f" отфильтровано: {len(a.get('filtered_out', []))}")

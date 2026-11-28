@@ -1,6 +1,7 @@
 @echo off
-rem Idempotent: re-hide everything except start-stop.bat and README.txt after
-rem unpacking so Explorer extracts give the doctor a one-click folder.
+rem Idempotent: re-hide everything except start-stop.bat, README.txt and
+rem the video presentation after unpacking so Explorer extracts give the
+rem doctor a one-click folder.
 rem Covers launcher, data, models, logs - .env and dist-manifest.json too;
 rem logs exists only after the first run. Safe to run repeatedly.
 rem Invoked by start-stop.bat on every run.

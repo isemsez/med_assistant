@@ -541,9 +541,9 @@ endpoints or pipeline steps.
 - **Example conversations on a fresh install:** when no sessions DB exists
   at server startup, the app copies `data/sessions_seed.sqlite` over
   `data/sessions.sqlite`, so the chat list does not open empty. The seed is
-  built by `scripts/make_sessions_seed.py` from real turns (answers and
-  reasoning verbatim; ids, titles, timestamps and appendix rows normalised,
-  no machine paths). The copy runs only when the DB file is missing: an
+  built by `scripts/make_sessions_seed.py` from real turns and shipped
+  unedited (owner decision: the examples show the model as it is); only the
+  row ids are renumbered. The copy runs only when the DB file is missing: an
   installed copy is never overwritten, and a deleted example is not
   re-added.
 - **On-prem / scalable:** everything inside the corporate network; a bigger

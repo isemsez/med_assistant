@@ -48,15 +48,6 @@ CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, id);
 TITLE_MAX = 60
 
 
-def title_from_question(first_question):
-    """Sidebar title from a session's first question: one line, at most
-    TITLE_MAX chars."""
-    title = first_question.strip().replace("\n", " ")
-    if len(title) > TITLE_MAX:
-        title = title[:TITLE_MAX - 1] + "…"
-    return title
-
-
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -258,7 +249,10 @@ class Store:
     # -- convenience ------------------------------------------------------
 
     def new_session_titled(self, first_question):
-        return self.create_session(title_from_question(first_question))
+        title = first_question.strip().replace("\n", " ")
+        if len(title) > TITLE_MAX:
+            title = title[:TITLE_MAX - 1] + "…"
+        return self.create_session(title)
 
 
 def load_store(path=None):

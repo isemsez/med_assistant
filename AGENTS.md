@@ -129,12 +129,13 @@ Empty after `EXTRACT_DENYLIST` counts as empty.
   `data/sessions_seed.sqlite` over it, before the backup. Only when the DB
   file is missing — extracting a zip over an installed copy never touches
   the physician's chats, and a deleted example is not re-added. The seed is
-  built by `scripts/make_sessions_seed.py` from the dev DB (read-only):
-  answers and reasoning verbatim; ids, titles, timestamps normalised;
-  appendix rows re-resolved from the register. The pair-verdict cache is
+  built by `scripts/make_sessions_seed.py` from the dev DB (read-only) and
+  ships the conversations UNEDITED (owner decision: ship with faults — a
+  small model has its faults; no fixes to titles, timestamps, card pins or
+  pdf zones, only the row ids are renumbered). The build fails on a pdf or
+  card a conversation names but the tree lacks. The pair-verdict cache is
   not shipped, so a fresh install shows the stored zones as they are — a
-  pdf grayed with 👎 on the dev machine must be moved to `filtered_out` in
-  the seed, or it ships attached.
+  pdf grayed with 👎 on the dev machine ships attached.
 
 ## Manual pdf queries (architecture.md §8)
 
@@ -211,6 +212,9 @@ stamped in `data/index/meta.json`, and the deploy build fails on a mismatch.
 Target machine: extract `medassistant.zip` into a short path (e.g.
 `C:\med_assistant`; the archive's top folder is `med_assistant\`), then
 double-click `start-stop.bat`. No Docker, no internet, no prerequisites.
+The zip root also carries the video presentation
+(`med_assistant_presentation.mp4` at the repo root — a gitignored build
+input like the models; the build fails without it).
 
 ## Models
 
