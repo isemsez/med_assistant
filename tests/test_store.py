@@ -252,6 +252,91 @@ class TestDocsMeta(unittest.TestCase):
             self.assertTrue(meta["url"].startswith("https://"))
 
 
+class TestShippedSeed(unittest.TestCase):
+    """data/sessions_seed.sqlite ships inside every deploy zip and becomes
+    the sessions DB of a fresh install: it must open as one self-contained
+    file, and every conversation, link and card it names must resolve."""
+
+    def test_real_seed(self):
+        import json
+        import re
+        import sqlite3
+        from datetime import datetime
+        from urllib.parse import unquote
+
+        from medassistant import config
+        from medassistant.audit import TS_FMT
+        from medassistant.store import title_from_question
+
+        seed = config.SESSIONS_SEED_DB
+        if not seed.is_file():
+            self.skipTest("sessions_seed.sqlite not present")
+        docs = config.load_docs_meta()
+        conn = sqlite3.connect(f"file:{seed.as_posix()}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            self.assertEqual(
+                conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(
+                conn.execute("PRAGMA journal_mode").fetchone()[0], "delete",
+                "one self-contained file: the app copies it as-is")
+            sessions = conn.execute("SELECT * FROM sessions ORDER BY id").fetchall()
+            self.assertGreaterEqual(len(sessions), 1)
+            self.assertEqual([s["id"] for s in sessions],
+                             list(range(1, len(sessions) + 1)),
+                             "sessions are renumbered from 1")
+            # a legacy ISO timestamp would show in the chat list in another
+            # format than the rows the app writes
+            machine_path = re.compile(r"(?i)(?<![a-z])[a-z]:[\\/]")
+            picked_all = set()
+            for s in sessions:
+                msgs = conn.execute(
+                    "SELECT * FROM messages WHERE session_id=? ORDER BY id",
+                    (s["id"],)).fetchall()
+                self.assertGreaterEqual(len(msgs), 2)
+                self.assertEqual(msgs[0]["role"], "user")
+                self.assertEqual(s["title"], title_from_question(msgs[0]["content"]))
+                stamps = [s["created_at"], s["updated_at"]] + [m["created_at"] for m in msgs]
+                for t in stamps:
+                    datetime.strptime(t, TS_FMT)
+                self.assertLess(s["created_at"], msgs[-1]["created_at"])
+                self.assertGreaterEqual(s["updated_at"], msgs[-1]["created_at"])
+                if s["card_file"]:
+                    self.assertTrue((config.CARD_DIR / s["card_file"]).is_file(),
+                                    s["card_file"])
+                for m in msgs:
+                    for col in ("content", "reasoning", "appendix_json", "drug_map"):
+                        text = m[col] or ""
+                        self.assertIsNone(machine_path.search(text),
+                                          f"{col} carries a machine path")
+                        self.assertNotIn(str(Path.home()), text)
+                    if not m["appendix_json"]:
+                        continue
+                    a = json.loads(m["appendix_json"])
+                    for g in a["by_disease"]:
+                        self.assertEqual(g["cache_key"],
+                                         g["disease"].strip().lower().replace("ё", "е"))
+                        self.assertIn(g["audience"], ("none", "child", "adult", "child,adult"))
+                        self.assertFalse(g.get("cached"), "an example was judged live")
+                    picked_all |= {p["code_version"] for g in a["by_disease"]
+                                   for p in g["picks"]}
+                    rows = ([p for g in a["by_disease"] for p in g["picks"]]
+                            + a["filtered_out"])
+                    for r in rows:
+                        meta = docs[r["code_version"]]
+                        self.assertEqual(unquote(r["url"]), "/data/pdf/" + meta["file"])
+                        if config.CLINREC_DIR.is_dir():  # the PDF corpus is not in git
+                            self.assertTrue(
+                                (config.CLINREC_DIR / meta["file"]).is_file(),
+                                r["code_version"])
+            # «Мигрень» (дети + взрослые) was rubber-stamped onto грипп; on the
+            # dev machine only a 👎 verdict, which is not shipped, grays it out
+            self.assertFalse(picked_all & {"169_2", "295_4"},
+                             "the migraine guidelines must ship filtered")
+        finally:
+            conn.close()
+
+
 class TestBackup(unittest.TestCase):
     def test_backup_copies_and_prunes(self):
         import time
@@ -278,6 +363,57 @@ class TestBackup(unittest.TestCase):
         from medassistant import store as store_mod
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(store_mod.backup(Path(tmp) / "nope.db"))
+
+
+class TestSeed(unittest.TestCase):
+    def _make_seed(self, tmp):
+        """A seed file: one session, one question."""
+        seed = Path(tmp) / "seed.sqlite"
+        s = Store(seed)
+        sid = s.new_session_titled("пример вопроса")
+        s.add_message(sid, "user", "пример вопроса")
+        s.close()
+        return seed, sid
+
+    def test_seed_copies_when_db_missing(self):
+        from medassistant import store as store_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            seed, sid = self._make_seed(tmp)
+            db = Path(tmp) / "data" / "sessions.sqlite"
+            self.assertEqual(store_mod.seed_if_missing(db, seed), db)
+            s = Store(db)
+            self.assertEqual([x["id"] for x in s.list_sessions()], [sid])
+            self.assertEqual(s.get_messages(sid)[0]["content"], "пример вопроса")
+            # the examples are ordinary chats: the doctor's first session
+            # continues after them
+            self.assertGreater(s.create_session("вопрос врача"), sid)
+            s.close()
+            self.assertEqual([p.name for p in db.parent.iterdir()],
+                             ["sessions.sqlite"], "no temp file is left behind")
+
+    def test_seed_never_overwrites_existing_db(self):
+        # the copy runs only when the DB file is missing: extracting a zip
+        # over an installed copy leaves the physician's conversations alone
+        from medassistant import store as store_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            seed, _ = self._make_seed(tmp)
+            db = Path(tmp) / "sessions.sqlite"
+            s = Store(db)
+            own = s.create_session("вопрос врача")
+            s.close()
+            self.assertIsNone(store_mod.seed_if_missing(db, seed))
+            s = Store(db)
+            self.assertEqual([x["id"] for x in s.list_sessions()], [own])
+            s.close()
+
+    def test_seed_missing_seed_file(self):
+        # a checkout without the seed starts empty, as before
+        from medassistant import store as store_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "sessions.sqlite"
+            self.assertIsNone(
+                store_mod.seed_if_missing(db, Path(tmp) / "nope.sqlite"))
+            self.assertFalse(db.exists())
 
 
 if __name__ == "__main__":

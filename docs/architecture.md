@@ -538,6 +538,14 @@ endpoints or pipeline steps.
   (near-form duplicates attached the wrong pdf), and a drifted answer is
   not covered: the doctor re-asks. Every assistant message gets its own
   links block.
+- **Example conversations on a fresh install:** when no sessions DB exists
+  at server startup, the app copies `data/sessions_seed.sqlite` over
+  `data/sessions.sqlite`, so the chat list does not open empty. The seed is
+  built by `scripts/make_sessions_seed.py` from real turns (answers and
+  reasoning verbatim; ids, titles, timestamps and appendix rows normalised,
+  no machine paths). The copy runs only when the DB file is missing: an
+  installed copy is never overwritten, and a deleted example is not
+  re-added.
 - **On-prem / scalable:** everything inside the corporate network; a bigger
   model, if one is ever adopted, is an answerer-endpoint swap via config —
   the GUI and the rest of the pipeline are unchanged.

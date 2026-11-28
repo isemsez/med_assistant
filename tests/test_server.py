@@ -49,6 +49,9 @@ def setUpModule():
                     "docs_meta_count": 1}, ensure_ascii=False),
         encoding="utf-8")
     os.environ["SESSIONS_DB"] = str(TMP / "sessions.sqlite")
+    # no seed in TMP: every test below starts on an empty chat list, never on
+    # the shipped examples
+    os.environ["SESSIONS_SEED_DB"] = str(TMP / "no-seed.sqlite")
     os.environ["AUDIT_LOG"] = str(TMP / "audit.jsonl")
     os.environ["CLINREC_DIR"] = str(TMP / "pdf")
     os.environ["DOCS_META"] = str(TMP / "docs_meta.json")
@@ -72,8 +75,8 @@ def setUpModule():
 
 
 def tearDownModule():
-    for k in ("SESSIONS_DB", "AUDIT_LOG", "CLINREC_DIR", "DOCS_META",
-              "INDEX_DIR", "CARD_DIR", "DRUGS_DB"):
+    for k in ("SESSIONS_DB", "SESSIONS_SEED_DB", "AUDIT_LOG", "CLINREC_DIR",
+              "DOCS_META", "INDEX_DIR", "CARD_DIR", "DRUGS_DB"):
         os.environ.pop(k, None)
     import medassistant.config
     importlib.reload(medassistant.config)
@@ -202,6 +205,64 @@ class TestSessions(Base):
         self.assertEqual(
             self.client.post("/api/chat",
                              json={"session_id": 999, "question": "q"}).status_code, 404)
+
+
+class TestSeed(unittest.TestCase):
+    """A fresh install: no sessions DB -> server startup copies the shipped
+    examples in. An existing DB is never touched, so a deleted example stays
+    deleted."""
+
+    def setUp(self):
+        import medassistant.config as config
+        from medassistant.store import Store
+        self.saved = (config.SESSIONS_DB, config.SESSIONS_SEED_DB)
+        self.tmp = Path(tempfile.mkdtemp())
+        seed = self.tmp / "seed.sqlite"
+        s = Store(seed)
+        self.sid = s.new_session_titled("Пример: патогенез гриппа")
+        s.add_message(self.sid, "user", "Пример: патогенез гриппа")
+        s.add_message(self.sid, "assistant", "Пример ответа.")
+        s.close()
+        self.db = self.tmp / "sessions.sqlite"
+        config.SESSIONS_DB = str(self.db)
+        config.SESSIONS_SEED_DB = str(seed)
+
+    def tearDown(self):
+        if getattr(self, "_cm", None):
+            self._cm.__exit__(None, None, None)
+        import medassistant.config as config
+        config.SESSIONS_DB, config.SESSIONS_SEED_DB = self.saved
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _start(self):
+        self.client, self._cm = make_client(FakePipe())
+
+    def test_fresh_install_opens_on_examples(self):
+        self.assertFalse(self.db.exists())
+        self._start()
+        sessions = self.client.get("/api/sessions").json()
+        self.assertEqual([(s["id"], s["title"], s["n_messages"]) for s in sessions],
+                         [(self.sid, "Пример: патогенез гриппа", 2)])
+        msgs = self.client.get(f"/api/sessions/{self.sid}/messages").json()
+        self.assertEqual([m["content"] for m in msgs],
+                         ["Пример: патогенез гриппа", "Пример ответа."])
+        stages = [json.loads(line)["stage"]
+                  for line in Path(srv.config.AUDIT_LOG_PATH).read_text(
+                      encoding="utf-8").splitlines() if line.strip()]
+        self.assertIn("sessions_seeded", stages)
+        # the doctor's own chat lands in the same DB, after the examples
+        own = self.client.post("/api/sessions", json={"title": ""}).json()["id"]
+        self.assertGreater(own, self.sid)
+
+    def test_existing_db_is_not_reseeded(self):
+        self._start()
+        self.assertEqual(
+            self.client.delete(f"/api/sessions/{self.sid}").json(), {"ok": True})
+        self._cm.__exit__(None, None, None)
+        self._start()  # next boot: the DB exists, nothing is copied back
+        self.assertEqual(self.client.get("/api/sessions").json(), [])
+        self.assertFalse((self.tmp / "sessions.sqlite.seed-tmp").exists(),
+                         "no temp file is left behind")
 
 
 class TestChat(Base):

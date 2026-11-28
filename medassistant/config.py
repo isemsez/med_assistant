@@ -10,6 +10,7 @@ DEFAULTS = {
     "INDEX_DIR": "data/index",
     "CLINREC_DIR": "data/clinrec_minzdrav",
     "SESSIONS_DB": "data/sessions.sqlite",
+    "SESSIONS_SEED_DB": "data/sessions_seed.sqlite",
     "AUDIT_LOG": "logs/audit.jsonl",
     "CARD_DIR": "data/patient_cards",
     "DRUGS_DB": "data/drugs.sqlite",
@@ -45,6 +46,9 @@ ABBR_PATH = _path("ABBR_PATH")
 INDEX_DIR = _path("INDEX_DIR")
 CLINREC_DIR = _path("CLINREC_DIR")
 SESSIONS_DB = _path("SESSIONS_DB")
+# Example conversations copied over SESSIONS_DB at web-app startup when no
+# sessions DB exists yet (a fresh install); a missing seed file starts empty.
+SESSIONS_SEED_DB = _path("SESSIONS_SEED_DB")
 AUDIT_LOG_PATH = _path("AUDIT_LOG")
 CARD_DIR = _path("CARD_DIR")
 DRUGS_DB = _path("DRUGS_DB")

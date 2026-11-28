@@ -124,6 +124,17 @@ Empty after `EXTRACT_DENYLIST` counts as empty.
   view's position BEFORE the update (owner rule — checking after a tall
   block like the candidates list broke the follow there). Manual scroll up
   pauses it.
+- Example conversations: when no `sessions.sqlite` exists at web-app
+  startup (a fresh install), `store.seed_if_missing` copies
+  `data/sessions_seed.sqlite` over it, before the backup. Only when the DB
+  file is missing — extracting a zip over an installed copy never touches
+  the physician's chats, and a deleted example is not re-added. The seed is
+  built by `scripts/make_sessions_seed.py` from the dev DB (read-only):
+  answers and reasoning verbatim; ids, titles, timestamps normalised;
+  appendix rows re-resolved from the register. The pair-verdict cache is
+  not shipped, so a fresh install shows the stored zones as they are — a
+  pdf grayed with 👎 on the dev machine must be moved to `filtered_out` in
+  the seed, or it ships attached.
 
 ## Manual pdf queries (architecture.md §8)
 
@@ -157,7 +168,7 @@ with `messages.kind='pdf'`, which never enters the answerer history. Bare
 
 ```
 medassistant/              runtime package: config, llm, loopguard, prompts, abbr, gindex, pipeline, appendix, audit, store, health, stats, canary, regression, cards, cli, server/, launcher.py
-scripts/                   one-time setup tools: strip_vision_gguf.py, patch_gguf_kv.py, grls_to_sqlite.py, inn_to_en.py
+scripts/                   one-time setup tools: strip_vision_gguf.py, patch_gguf_kv.py, grls_to_sqlite.py, inn_to_en.py, make_sessions_seed.py
 models/                    medgemma1.5-4b-q4km-text-only.gguf (answerer + labeler, same GGUF, different Jinja template), bge-m3-f16.gguf (embeddings), answerer.jinja, labeler.jinja
 engine/llamacpp\           pinned llama.cpp Vulkan build (llama-server.exe + dlls; deploy/llamacpp-pin.txt)
 deploy/                    pins + build scripts; 1_bootstrap_runtime.ps1 -> 2_build_deploy_zip.ps1 are the only hand-clicked ones, in that order (python\ first, then the zip); cpython-pin.txt, requirements.txt (freeze-pinned), hide_coding_dirs.bat
@@ -170,6 +181,7 @@ data/abbr2term.yaml        4,506 RU medical abbreviations (RuCCoD; NO LICENSE �
 data/index/                built embedding index (vectors.npy + meta.json with a docs_meta freshness stamp)
 data/patient_cards/        5 hand-made demo charts, attachable *.амбулаторная_карта.md — per-question answerer context, nothing is stored
 data/sessions.sqlite       persistent chat sessions
+data/sessions_seed.sqlite  example conversations, copied over sessions.sqlite on a fresh install
 data/select_cache.yaml     pair-verdict select cache — local runtime state, never in the deploy zip
 data/backups/              startup backups of sessions.sqlite (newest 5 kept)
 logs/                      audit.jsonl (one record per stage per turn), per-boot llama-<role>-<stamp>.*.log and web-<stamp>.*.log (5 boots kept)

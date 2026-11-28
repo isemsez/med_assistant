@@ -90,6 +90,13 @@ def _unregister_turn(app, sid, turn):
 @app.on_event("startup")
 def _wire():
     app.state.audit = audit_mod.Audit(config.AUDIT_LOG_PATH)
+    # example conversations, only when no sessions DB exists yet (a fresh
+    # install) — first, so the backup below snapshots the seeded DB too
+    try:
+        if store_mod.seed_if_missing():
+            app.state.audit.log("sessions_seeded")
+    except Exception as e:  # a failed seed must never block the app
+        app.state.audit.log("seed_failed", error=str(e))
     # backup BEFORE load_store: load_store runs _migrate() in its
     # constructor — backing up after it would snapshot the already-migrated
     # DB, leaving a bad migration without a same-boot fallback

@@ -70,7 +70,9 @@ New-Item -ItemType Directory -Force -Path $StagingApp | Out-Null
 
 # --- data\ whitelist guard (owner decision) -----------------------------------
 # Never ship anything but the whitelist: stray files do land in data/.
-# sessions.sqlite, backups\, logs\ are runtime artifacts.
+# sessions.sqlite, backups\, logs\ are runtime artifacts;
+# sessions_seed.sqlite ships: the web app copies it over a missing
+# sessions.sqlite, so a fresh install opens on example conversations.
 $DataWhitelist = @(
     'docs_meta.json',
     'clinrec_minzdrav',
@@ -78,7 +80,8 @@ $DataWhitelist = @(
     'drugs.sqlite',
     'abbr2term.yaml',
     'drug_aliases.yaml',
-    'patient_cards'
+    'patient_cards',
+    'sessions_seed.sqlite'
 )
 # Local-only entries: runtime artifacts and build-time inputs that must exist
 # in the dev tree but are never staged. Anything outside both lists is a stray
