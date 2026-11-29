@@ -173,6 +173,10 @@ pwsh deploy/1_bootstrap_runtime.ps1      # embeddable CPython -> python\
 pwsh deploy/2_build_deploy_zip.ps1       # guarded-сборка medassistant.zip (~5.5 ГБ)
 ```
 
+Шаг 1 — тем же двойным кликом по `deploy\1_bootstrap_runtime.bat`: встроенный
+Windows PowerShell без настройки, сам переходит на зеркало пакетов, если
+pypi.org недоступен в сети, и доводит прерванную сборку до конца.
+
 Целевая машина: распаковать zip в короткий путь (например `C:\med_assistant`),
 двойной клик `start-stop.bat` — ничего устанавливать не нужно. Требования
 к машине и поведение при запуске — в `deploy/README.txt` (он внутри архива).

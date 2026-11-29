@@ -172,7 +172,7 @@ medassistant/              runtime package: config, llm, loopguard, prompts, abb
 scripts/                   one-time setup tools: strip_vision_gguf.py, patch_gguf_kv.py, grls_to_sqlite.py, inn_to_en.py, make_sessions_seed.py
 models/                    medgemma1.5-4b-q4km-text-only.gguf (answerer + labeler, same GGUF, different Jinja template), bge-m3-f16.gguf (embeddings), answerer.jinja, labeler.jinja
 engine/llamacpp\           pinned llama.cpp Vulkan build (llama-server.exe + dlls; deploy/llamacpp-pin.txt)
-deploy/                    pins + build scripts; 1_bootstrap_runtime.ps1 -> 2_build_deploy_zip.ps1 are the only hand-clicked ones, in that order (python\ first, then the zip); cpython-pin.txt, requirements.txt (freeze-pinned), hide_coding_dirs.bat
+deploy/                    pins + build scripts; 1_bootstrap_runtime.ps1 -> 2_build_deploy_zip.ps1 are the only hand-clicked ones, in that order (python\ first, then the zip), the bootstrap also as 1_bootstrap_runtime.bat (one click: built-in Windows PowerShell, scripts allowed for that process only, window kept open); cpython-pin.txt, requirements.txt (freeze-pinned), hide_coding_dirs.bat
 data/docs_meta.json        register metadata, 757 guidelines
 data/drugs.sqlite          ГРЛС register (scripts/grls_to_sqlite.py): trade name -> МНН grounding for the answerer; missing file = feature silently off. inn_en/inn_lat/inn_pair (written by scripts/inn_to_en.py) hold the English/Latin INNs and the pre-rendered bilingual МНН; the runtime reads inn_pair, never a side file
 data/drug_aliases.yaml     owner-curated colloquial МНН aliases, tier 3 (fires only when the dict found nothing); owner truth, never auto-extended
@@ -215,6 +215,11 @@ double-click `start-stop.bat`. No Docker, no internet, no prerequisites.
 The zip root also carries the video presentation
 (`med_assistant_presentation.mp4` at the repo root — a gitignored build
 input like the models; the build fails without it).
+
+The bootstrap needs no thought on a new machine: an unfinished `python\` is
+finished in place, a complete one is left as is (`-Force` rebuilds), and
+packages come from pypi.org or, where it does not answer, from the first
+public mirror in the script's list (`-IndexUrl` replaces it).
 
 ## Models
 

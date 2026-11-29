@@ -11,42 +11,65 @@
     requirements (deploy/requirements.txt).
 
     The stock embeddable ships WITHOUT pip, so get-pip.py is used to bootstrap
-    it. Network access to python.org and PyPI is required. Target machine is
-    offline by design: python\ is baked into the zip once here.
+    it. Network access to python.org and a package index is required. Target
+    machine is offline by design: python\ is baked into the zip once here.
 
     Both downloads are sha256-verified against deploy/cpython-pin.txt: the
     interpreter baked into every deploy zip must not come from an unverified
     fetch (same pattern as llamacpp-pin/bge-pin).
 
-    Runs under Windows PowerShell 5.1 (all a clean Windows ships with) as
-    well as pwsh 7, so this file stays pure ASCII: 5.1 reads a BOM-less script
-    in the system ANSI codepage, where a typographic dash decodes to a quote
-    character and the script stops parsing.
+    Meant to be run without thinking about the machine it runs on:
 
-    .PARAMETER Target
-    Destination directory for the runtime. Defaults to <repo>\python. Refuses
-    to clobber a non-empty existing directory unless -Force is given.
+    - Packages come from pypi.org when it answers. Where it does not (some
+      networks filter it out) the same pinned packages are taken from the
+      first mirror in the list that does answer; the index in use is printed.
+    - A run that fails midway leaves a half-built Target, and the next run
+      resumes it in place. A complete runtime is reported as already built
+      and left alone; only an unrelated non-empty directory is refused.
+    - Runs under Windows PowerShell 5.1 (all a clean Windows ships with) as
+      well as pwsh 7, so this file stays pure ASCII: 5.1 reads a BOM-less
+      script in the system ANSI codepage, where a typographic dash decodes to
+      a quote character and the script stops parsing. The double-click entry
+      is 1_bootstrap_runtime.bat next to this file.
+
+.PARAMETER Target
+    Destination directory for the runtime. Defaults to <repo>\python. A missing
+    or empty directory is built; an incomplete runtime (python.exe and a
+    python*._pth, packages still missing) is finished in place; a complete one
+    is left as is; any other non-empty directory is refused unless -Force is
+    given.
 
 .PARAMETER PythonVersion
     Exact CPython version to fetch from python.org. Default: 3.13.5. Must
     match the pin file: a different version fails verification until
     cpython-pin.txt is re-pinned consciously.
 
+.PARAMETER IndexUrl
+    Package index (simple API) for get-pip.py and pip. They are tried in the
+    order given and the first one that answers is used. Default: pypi.org,
+    then two public mirrors of it.
+
 .PARAMETER Force
-    Allow proceeding when -Target already exists and is non-empty.
+    Delete Target first and rebuild from scratch (also to replace a complete
+    runtime of another Python version).
 
 .EXAMPLE
     pwsh deploy/1_bootstrap_runtime.ps1
-    # Rebuilds <repo>\python from scratch (errors if python/ already populated; add -Force).
+    # Builds <repo>\python, or reports it as already built (add -Force to rebuild).
 
 .EXAMPLE
     pwsh deploy/1_bootstrap_runtime.ps1 -Target "$env:TEMP\kilo\py_repro"
     # Safe test build into a throwaway location without touching the live python/.
+
+.EXAMPLE
+    pwsh deploy/1_bootstrap_runtime.ps1 -IndexUrl https://my-mirror/simple
+    # Only this index: nothing else is tried.
 #>
 [CmdletBinding()]
 param(
     [string]$Target,
     [string]$PythonVersion = '3.13.5',
+    [string[]]$IndexUrl,
     [switch]$Force
 )
 
@@ -69,20 +92,91 @@ $GetPipUrl = 'https://bootstrap.pypa.io/get-pip.py'
 $TempRoot = Join-Path $env:TEMP 'kilo\med_assistant_bootstrap'
 $EmbedZip = Join-Path $TempRoot "python-$PythonVersion-embed-amd64.zip"
 $GetPipPy  = Join-Path $TempRoot 'get-pip.py'
+$PythonExe = Join-Path $Target 'python.exe'
+
+# Package indexes for pip, most trusted first: the official one, then public
+# mirrors holding the same packages for networks where pypi.org is filtered
+# out. A list given on the command line may arrive as one comma- or
+# semicolon-separated string (-File passes arguments as strings).
+$IndexUrl = @($IndexUrl | ForEach-Object { $_ -split '[,;]' } |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if (-not $IndexUrl) {
+    $IndexUrl = @('https://pypi.org/simple',
+                  'https://pypi.tuna.tsinghua.edu.cn/simple',
+                  'https://mirrors.aliyun.com/pypi/simple')
+}
+
+# Two short programs are fed to the Target's own interpreter on stdin: its
+# answer is the one that matters, and it needs no helper files on disk.
+# This one prints the pinned requirements that are not installed at their
+# version and exits non-zero when there are any.
+$PinCheck = @'
+import re, sys
+import importlib.metadata as md
+missing = []
+for line in open(sys.argv[1], encoding="utf-8"):
+    line = line.strip()
+    if not line or line.startswith("#"):
+        continue
+    name = re.split(r"[=<>!~;\[ ]", line, maxsplit=1)[0]
+    pin = line.split("==", 1)[1] if "==" in line else None
+    try:
+        have = md.version(name)
+    except md.PackageNotFoundError:
+        have = None
+    if have != pin:
+        missing.append(line)
+print("; ".join(missing))
+sys.exit(1 if missing else 0)
+'@
+# This one exits zero when a package index answers. Asked through the
+# runtime's own Python and TLS stack, a dead index costs seconds here instead
+# of pip's whole retry cycle.
+$Probe = @'
+import sys, urllib.request
+try:
+    urllib.request.urlopen(sys.argv[1].rstrip("/") + "/pip/", timeout=8)
+except Exception:
+    sys.exit(1)
+'@
 
 Write-Host "Repo root     : $RepoRoot"
 Write-Host "Target        : $Target"
 Write-Host "Python version: $PythonVersion"
 
-# Safety: refuse to clobber a non-empty Target
+# --- Target: build, finish, leave alone or refuse ------------------------------
+# The runtime may be serving a running stack, so an existing Target is never
+# overwritten on a guess. Our own layouts are recognised by their interpreter:
+# a python*._pth is the embeddable marker, and the interpreter's version and
+# the pinned packages tell a complete runtime from an unfinished one.
 if (Test-Path -LiteralPath $Target) {
-    $existing = Get-ChildItem -LiteralPath $Target -Force -ErrorAction SilentlyContinue
-    if ($existing -and $existing.Count -gt 0 -and -not $Force) {
-        throw "Target '$Target' exists and is not empty. Pass -Force to overwrite."
-    }
-    if ($Force) {
-        Write-Host "Cleaning existing Target (Force)..."
-        Remove-Item -LiteralPath $Target -Recurse -Force
+    $existing = @(Get-ChildItem -LiteralPath $Target -Force -ErrorAction SilentlyContinue)
+    if ($existing.Count -gt 0) {
+        if ($Force) {
+            Write-Host "Cleaning existing Target (Force)..."
+            Remove-Item -LiteralPath $Target -Recurse -Force
+        } elseif (@(Get-ChildItem -LiteralPath $Target -Filter 'python*._pth' -ErrorAction SilentlyContinue).Count -and
+                  (Test-Path -LiteralPath $PythonExe)) {
+            $have = $null
+            try { $have = "$(& $PythonExe -c "import sys; print(sys.version.split()[0])")".Trim() } catch { }
+            if ($have -eq $PythonVersion) {
+                $missing = "$($PinCheck | & $PythonExe - $Requirements)".Trim()
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host "Runtime already built at: $Target"
+                    Write-Host "(every pinned package is installed; add -Force to rebuild)"
+                    exit 0
+                }
+                Write-Host "Target holds an unfinished runtime, finishing it in place"
+                Write-Host "(not installed yet: $missing)"
+            } elseif ($have) {
+                throw "Target '$Target' holds Python $have and this build pins $PythonVersion. " +
+                    "Pass -Force to overwrite."
+            } else {
+                Write-Host "Target holds a runtime whose interpreter does not start, rebuilding it in place"
+            }
+        } else {
+            throw "Target '$Target' exists and is not empty. Pass -Force to overwrite."
+        }
     }
 }
 
@@ -136,7 +230,8 @@ Confirm-PinnedDownload -Path $EmbedZip `
     -Sha (Get-PinValue $pin 'sha256') -Size (Get-PinValue $pin 'size') `
     -Label 'CPython embeddable'
 
-# 2. Extract embeddable into Target
+# 2. Extract embeddable into Target. Over an unfinished runtime this restores
+# the stock files; what pip installed there is left as it is.
 Write-Host "Extracting embeddable into $Target ..."
 Expand-Archive -LiteralPath $EmbedZip -DestinationPath $Target -Force
 
@@ -164,10 +259,14 @@ if ($pthContent -notmatch '(?m)^\s*\.\.\s*$') {
     Write-Host "Added '..' to $($PthFile.Name) (app root on sys.path)."
 }
 
-$PythonExe = Join-Path $Target 'python.exe'
 if (-not (Test-Path -LiteralPath $PythonExe)) { throw "python.exe missing at $PythonExe after extraction." }
 
-# 4. Bootstrap pip via get-pip.py (stock embeddable has none)
+# 4. pip via get-pip.py (the stock embeddable has none) and 5. the pinned
+# runtime requirements (transitives must not float): both from the first index
+# that answers and carries the install through.
+if (-not (Test-Path -LiteralPath $Requirements)) {
+    throw "requirements file not found: $Requirements"
+}
 if (-not (Test-Path -LiteralPath $GetPipPy)) {
     Write-Host "Downloading $GetPipUrl ..."
     Invoke-WebRequest -Uri $GetPipUrl -OutFile $GetPipPy -UseBasicParsing
@@ -177,17 +276,34 @@ if (-not (Test-Path -LiteralPath $GetPipPy)) {
 Confirm-PinnedDownload -Path $GetPipPy `
     -Sha (Get-PinValue $pin 'getpip_sha256') -Size (Get-PinValue $pin 'getpip_size') `
     -Label 'get-pip.py'
-Write-Host "Bootstrapping pip ..."
-& $PythonExe $GetPipPy --no-warn-script-location
-if ($LASTEXITCODE -ne 0) { throw "get-pip.py failed (exit $LASTEXITCODE)." }
 
-# 5. Install runtime requirements (freeze-pinned; transitives must not float)
-if (-not (Test-Path -LiteralPath $Requirements)) {
-    throw "requirements file not found: $Requirements"
+$Installed = $false
+foreach ($index in @($IndexUrl)) {
+    $Probe | & $PythonExe - $index
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Package index does not answer: $index"
+        continue
+    }
+    Write-Host "Package index: $index"
+    Write-Host "Bootstrapping pip ..."
+    & $PythonExe $GetPipPy --no-warn-script-location --index-url $index
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "pip could not be installed from $index, trying the next index."
+        continue
+    }
+    Write-Host "Installing runtime requirements ($Requirements) ..."
+    & $PythonExe -m pip install --no-warn-script-location -r $Requirements --index-url $index
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Requirements could not be installed from $index, trying the next index."
+        continue
+    }
+    $Installed = $true
+    break
 }
-Write-Host "Installing runtime requirements ($Requirements) ..."
-& $PythonExe -m pip install --no-warn-script-location -r $Requirements
-if ($LASTEXITCODE -ne 0) { throw "pip install (runtime) failed (exit $LASTEXITCODE)." }
+if (-not $Installed) {
+    throw "Could not install the runtime from any package index ($(@($IndexUrl) -join ', ')). " +
+        "Check the network, or pass -IndexUrl with an index this machine can reach."
+}
 
 # 6. Report
 Write-Host ""

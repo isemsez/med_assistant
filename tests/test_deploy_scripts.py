@@ -30,6 +30,29 @@ class TestDeployScriptsAreAscii(unittest.TestCase):
                 offenders[path.name] = lines
         self.assertEqual(offenders, {})
 
+    def test_bat_files_are_crlf(self):
+        # cmd executes phantom fragments out of an LF-only batch file. Every
+        # checkout and archive produces CRLF through `*.bat text eol=crlf` in
+        # .gitattributes; this pins that the file on disk really has it.
+        for path in SCRIPTS:
+            if path.suffix == ".bat":
+                bare_lf = path.read_bytes().replace(b"\r\n", b"").count(b"\n")
+                self.assertEqual(bare_lf, 0, path.name)
+
+
+class TestBootstrapOneClick(unittest.TestCase):
+    """1_bootstrap_runtime.bat is the entry a person double-clicks on a
+    machine that was never set up for scripting."""
+
+    def test_wrapper_runs_the_script_and_keeps_the_window(self):
+        text = (REPO / "deploy" / "1_bootstrap_runtime.bat").read_bytes()
+        text = text.decode("ascii")
+        # a stock Windows runs no scripts: allowed for this process only
+        self.assertIn("-ExecutionPolicy Bypass", text)
+        self.assertIn("1_bootstrap_runtime.ps1", text)
+        # the console of a double-clicked file closes with the process
+        self.assertIn("pause", text)
+
 
 if __name__ == "__main__":
     unittest.main()
