@@ -22,7 +22,7 @@ planned 27B tier was pivoted away from):
 
 | Model | Where |
 |---|---|
-| `medgemma1.5-4b-q4km-text-only` Q4_K_M | local llama-server (llama.cpp Vulkan build, pinned in `deploy/llamacpp-pin.txt`) |
+| `medgemma1.5-4b-q4km-text-only` Q4_K_M | local llama-server (llama.cpp Vulkan build, pinned in `deploy/internal/llamacpp-pin.txt`) |
 
 All endpoints are OpenAI-compatible, so another model is a `.env` change
 (`CANDIDATE_*`); the pipeline below does not depend on the tier.

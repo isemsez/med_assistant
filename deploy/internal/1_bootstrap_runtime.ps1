@@ -8,13 +8,13 @@
     Downloads the official CPython embeddable package, extracts it to -Target
     (default: <repo>\python), enables site-packages via python3*._pth,
     bootstraps pip via get-pip.py, then installs the pinned runtime
-    requirements (deploy/requirements.txt).
+    requirements (deploy/internal/requirements.txt).
 
     The stock embeddable ships WITHOUT pip, so get-pip.py is used to bootstrap
     it. Network access to python.org and a package index is required. Target
     machine is offline by design: python\ is baked into the zip once here.
 
-    Both downloads are sha256-verified against deploy/cpython-pin.txt: the
+    Both downloads are sha256-verified against deploy/internal/cpython-pin.txt: the
     interpreter baked into every deploy zip must not come from an unverified
     fetch (same pattern as llamacpp-pin/bge-pin).
 
@@ -30,7 +30,7 @@
       well as pwsh 7, so this file stays pure ASCII: 5.1 reads a BOM-less
       script in the system ANSI codepage, where a typographic dash decodes to
       a quote character and the script stops parsing. The double-click entry
-      is 1_bootstrap_runtime.bat next to this file.
+      is 1_bootstrap_runtime.bat, one level up in deploy\.
 
 .PARAMETER Target
     Destination directory for the runtime. Defaults to <repo>\python. A missing
@@ -54,15 +54,15 @@
     runtime of another Python version).
 
 .EXAMPLE
-    pwsh deploy/1_bootstrap_runtime.ps1
-    # Builds <repo>\python, or reports it as already built (add -Force to rebuild).
+    deploy\1_bootstrap_runtime.bat
+    # Double-click: builds <repo>\python, or reports it as already built.
 
 .EXAMPLE
-    pwsh deploy/1_bootstrap_runtime.ps1 -Target "$env:TEMP\kilo\py_repro"
+    pwsh deploy/internal/1_bootstrap_runtime.ps1 -Target "$env:TEMP\kilo\py_repro"
     # Safe test build into a throwaway location without touching the live python/.
 
 .EXAMPLE
-    pwsh deploy/1_bootstrap_runtime.ps1 -IndexUrl https://my-mirror/simple
+    pwsh deploy/internal/1_bootstrap_runtime.ps1 -IndexUrl https://my-mirror/simple
     # Only this index: nothing else is tried.
 #>
 [CmdletBinding()]
@@ -74,6 +74,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# no progress bar: it slows Invoke-WebRequest in Windows PowerShell 5.1
+$ProgressPreference = 'SilentlyContinue'
 
 # TLS: ensure modern protocols for downloads on older PowerShell
 try {
@@ -83,7 +85,8 @@ try {
     # PowerShell 7 / .NET Core: managed independently, ignore.
 }
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# the technical files sit one level below the clickable wrappers in deploy\
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Target) { $Target = Join-Path $RepoRoot 'python' }
 $Requirements = Join-Path $PSScriptRoot 'requirements.txt'
 
@@ -186,7 +189,7 @@ New-Item -ItemType Directory -Force -Path $TempRoot | Out-Null
 # --- pin verification (owner review) ------------------------------------------
 # The interpreter and get-pip.py are baked into every deploy zip: a corrupted
 # or substituted download must not ship to the doctor's machine. sha256 (+size)
-# verified against deploy\cpython-pin.txt BEFORE use, same pattern as
+# verified against deploy\internal\cpython-pin.txt BEFORE use, same pattern as
 # fetch_llamacpp.ps1 / fetch_bge.ps1: a mismatch deletes the artifact and
 # fails the build; a genuine upstream change is re-pinned consciously.
 $PinFile = Join-Path $PSScriptRoot 'cpython-pin.txt'

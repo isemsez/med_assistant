@@ -1,10 +1,15 @@
 param(
-  [string]$OutputDir = (Join-Path $PSScriptRoot '..\engine\llamacpp'),
+  # the technical files sit one level below the clickable wrappers in deploy\
+  [string]$OutputDir = (Join-Path $PSScriptRoot '..\..\engine\llamacpp'),
   [string]$PinFile  = (Join-Path $PSScriptRoot 'llamacpp-pin.txt'),
   [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
+# no progress bar: it slows Invoke-WebRequest in Windows PowerShell 5.1
+$ProgressPreference = 'SilentlyContinue'
+# the default carries ..\..\ from deploy\internal: show and use the real path
+$OutputDir = [IO.Path]::GetFullPath($OutputDir)
 
 function Get-Value {
   param([string]$Content, [string]$Key)

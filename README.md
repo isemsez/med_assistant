@@ -124,8 +124,9 @@ flowchart LR
 
 ## Быстрый старт (разработка, Windows)
 
-Требуется: Windows x64, Python 3.11+, PowerShell 7 (`pwsh`), ~16 ГБ ОЗУ,
-~10 ГБ на диске под модели и данные.
+Требуется: Windows x64, Python 3.11+, ~16 ГБ ОЗУ, ~10 ГБ на диске под модели
+и данные. PowerShell 7 нужен только для сборки деплой-zip; остальные шаги
+идут во встроенном PowerShell — кнопки `deploy\*.bat`.
 
 ```powershell
 git clone <this-repo> && cd med_assistant
@@ -134,10 +135,10 @@ pip install -r requirements.txt
 copy .env.example .env
 
 # 1. Движок: pinned-сборка llama.cpp (Vulkan) -> engine\llamacpp\
-pwsh deploy/fetch_llamacpp.ps1
+deploy\fetch_llamacpp.bat
 
 # 2. Модель эмбеддингов: bge-m3 F16 GGUF -> models\
-pwsh deploy/fetch_bge.ps1
+deploy\fetch_bge.bat
 
 # 3. Модель-ответчик: MedGemma 1.5 4B (Q4_K_M) -> вырезать vision-башню:
 pip install gguf
@@ -169,17 +170,19 @@ python -m medassistant ask --question "Что с одышкой?" --card Ива�
 ## Деплой на машину врача
 
 ```powershell
-pwsh deploy/1_bootstrap_runtime.ps1      # embeddable CPython -> python\
-pwsh deploy/2_build_deploy_zip.ps1       # guarded-сборка medassistant.zip (~5.5 ГБ)
+deploy\1_bootstrap_runtime.bat           # embeddable CPython -> python\ (двойной клик)
+deploy\2_build_deploy_zip.bat            # guarded-сборка medassistant.zip (~5.5 ГБ; нужен pwsh 7)
 ```
 
-Шаг 1 — тем же двойным кликом по `deploy\1_bootstrap_runtime.bat`: встроенный
-Windows PowerShell без настройки, сам переходит на зеркало пакетов, если
-pypi.org недоступен в сети, и доводит прерванную сборку до конца.
+В `deploy\` наверху лежат только кнопки (четыре `.bat`), вся техника — папкой
+ниже, в `deploy\internal\`. Кнопки движка, модели эмбеддингов и рантайма идут
+во встроенном Windows PowerShell без настройки; рантайм сам переходит на
+зеркало пакетов, если pypi.org недоступен в сети, и доводит прерванную сборку
+до конца.
 
 Целевая машина: распаковать zip в короткий путь (например `C:\med_assistant`),
 двойной клик `start-stop.bat` — ничего устанавливать не нужно. Требования
-к машине и поведение при запуске — в `deploy/README.txt` (он внутри архива).
+к машине и поведение при запуске — в `deploy\internal\README.txt` (он внутри архива).
 
 ## Примеры использования
 
@@ -192,12 +195,12 @@ pypi.org недоступен в сети, и доводит прерванну�
 | Путь | Что там | Как получить |
 |---|---|---|
 | `medassistant/` | пакет: config, llm, prompts, pipeline, appendix, gindex, abbr, drugmap, loopguard, select_cache, audit, store, health, stats, canary, regression, cards, cli, launcher, server/ (FastAPI + SSE + статика) | в репо |
-| `deploy/` | пины и скрипты сборки: fetch_llamacpp.ps1, fetch_bge.ps1, 1_bootstrap_runtime.ps1, 2_build_deploy_zip.ps1, requirements.txt | в репо |
+| `deploy/` | кнопки `.bat` (движок, модель эмбеддингов, рантайм, деплой-zip); вся техника в `deploy/internal/`: скрипты `.ps1`, пины, requirements.txt | в репо |
 | `scripts/` | одноразовые утилиты: strip_vision_gguf.py, grls_to_sqlite.py, inn_to_en.py, patch_gguf_kv.py | в репо |
 | `tests/` | оффлайн-тесты + goldens.jsonl (живая регрессия) | в репо |
 | `docs/` | architecture.md — авторитетное описание архитектуры; examples.md — примеры для проверки руками | в репо |
 | `models/` | chat-шаблоны answerer.jinja / labeler.jinja | в репо |
-| `models/*.gguf` | веса моделей | не в git; см. «Быстрый старт», пины в `deploy/*-pin.txt` |
+| `models/*.gguf` | веса моделей | не в git; см. «Быстрый старт», пины в `deploy/internal/*-pin.txt` |
 | `data/docs_meta.json` | метаданные 757 клинических руководств | в репо; официальные руководства Минздрава |
 | `data/clinrec_minzdrav/` | pdf руководств | не в git; официальный реестр Минздрава |
 | `data/abbr2term.yaml` | 4 506 медицинских аббревиатур (RuCCoD) | **в репо не входит: NO LICENSE, только внутреннее использование**; положите файл сами — без него поиск просто не расширяет аббревиатуры |

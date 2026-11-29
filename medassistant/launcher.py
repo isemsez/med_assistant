@@ -510,11 +510,11 @@ def stop_all(skip_web, quit):
 def preflight(quit):
     if not ENGINE.is_file():
         _warn(f"llama-server.exe not found: {ENGINE} "
-              f"(run: pwsh deploy/fetch_llamacpp.ps1)")
+              f"(run: deploy\\fetch_llamacpp.bat)")
         quit(1)
     if not GGUF.is_file() or not BGE_GGUF.is_file():
         _warn(f"model GGUFs missing under {ROOT / 'models'} "
-              f"(run: pwsh deploy/fetch_bge.ps1)")
+              f"(run: deploy\\fetch_bge.bat)")
         quit(1)
     if not (ROOT / ".env").is_file():
         _warn(".env missing — copy .env.example to .env")

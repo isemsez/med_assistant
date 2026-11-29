@@ -171,8 +171,8 @@ with `messages.kind='pdf'`, which never enters the answerer history. Bare
 medassistant/              runtime package: config, llm, loopguard, prompts, abbr, gindex, pipeline, appendix, audit, store, health, stats, canary, regression, cards, cli, server/, launcher.py
 scripts/                   one-time setup tools: strip_vision_gguf.py, patch_gguf_kv.py, grls_to_sqlite.py, inn_to_en.py, make_sessions_seed.py
 models/                    medgemma1.5-4b-q4km-text-only.gguf (answerer + labeler, same GGUF, different Jinja template), bge-m3-f16.gguf (embeddings), answerer.jinja, labeler.jinja
-engine/llamacpp\           pinned llama.cpp Vulkan build (llama-server.exe + dlls; deploy/llamacpp-pin.txt)
-deploy/                    pins + build scripts; 1_bootstrap_runtime.ps1 -> 2_build_deploy_zip.ps1 are the only hand-clicked ones, in that order (python\ first, then the zip), the bootstrap also as 1_bootstrap_runtime.bat (one click: built-in Windows PowerShell, scripts allowed for that process only, window kept open); cpython-pin.txt, requirements.txt (freeze-pinned), hide_coding_dirs.bat
+engine/llamacpp\           pinned llama.cpp Vulkan build (llama-server.exe + dlls; deploy/internal/llamacpp-pin.txt)
+deploy/                    only the clickables at the top: 1_bootstrap_runtime.bat, 2_build_deploy_zip.bat (python\ first, then the zip), fetch_llamacpp.bat, fetch_bge.bat; everything technical sits one level down in deploy/internal/ (the .ps1 scripts, cpython-pin.txt, requirements.txt (freeze-pinned), hide_coding_dirs.bat, README.txt that ships in the zip)
 data/docs_meta.json        register metadata, 757 guidelines
 data/drugs.sqlite          ГРЛС register (scripts/grls_to_sqlite.py): trade name -> МНН grounding for the answerer; missing file = feature silently off. inn_en/inn_lat/inn_pair (written by scripts/inn_to_en.py) hold the English/Latin INNs and the pre-rendered bilingual МНН; the runtime reads inn_pair, never a side file
 data/drug_aliases.yaml     owner-curated colloquial МНН aliases, tier 3 (fires only when the dict found nothing); owner truth, never auto-extended
@@ -197,13 +197,13 @@ python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
 
-pwsh deploy/fetch_llamacpp.ps1              # 1. pinned llama.cpp (Vulkan x64) -> engine\llamacpp\
-pwsh deploy/fetch_bge.ps1                   # 2. pinned bge-m3 F16 GGUF -> models\
+deploy\fetch_llamacpp.bat                   # 1. pinned llama.cpp (Vulkan x64) -> engine\llamacpp\
+deploy\fetch_bge.bat                        # 2. pinned bge-m3 F16 GGUF -> models\
 python -m medassistant.launcher --skip-web  # 3. llama-servers up (bge endpoint :8083)
 python -m medassistant build-index          #    build the embedding index
 python -m medassistant search --name "ХСН"  #    tool debug: abbr expansion + top-5
-pwsh deploy/1_bootstrap_runtime.ps1         # 4. embeddable CPython -> python\
-pwsh deploy/2_build_deploy_zip.ps1          # 5. the deploy zip (whitelist build)
+deploy\1_bootstrap_runtime.bat              # 4. embeddable CPython -> python\
+deploy\2_build_deploy_zip.bat               # 5. the deploy zip (whitelist build)
 ```
 
 The dev venv talks to llama-server (not Ollama). Rebuild the index after
@@ -216,14 +216,17 @@ The zip root also carries the video presentation
 (`med_assistant_presentation.mp4` at the repo root — a gitignored build
 input like the models; the build fails without it).
 
-The bootstrap needs no thought on a new machine: an unfinished `python\` is
-finished in place, a complete one is left as is (`-Force` rebuilds), and
-packages come from pypi.org or, where it does not answer, from the first
-public mirror in the script's list (`-IndexUrl` replaces it).
+Setup needs no thought on a new machine: the `.bat` wrappers run in the
+built-in Windows PowerShell with scripts allowed for that process only (a
+clean Windows has neither pwsh nor Python) and keep the window open. The
+runtime build finishes an unfinished `python\` in place, leaves a complete one
+as is (`-Force` rebuilds), and takes packages from pypi.org or, where it does
+not answer, from the first public mirror in the script's list (`-IndexUrl`
+replaces it). Only `2_build_deploy_zip.bat` needs pwsh 7.
 
 ## Models
 
-`llama.cpp` (`llama-server`, Vulkan build pinned in `deploy/llamacpp-pin.txt`)
+`llama.cpp` (`llama-server`, Vulkan build pinned in `deploy/internal/llamacpp-pin.txt`)
 is the only supported backend (owner decision). Three processes, started by
 `python -m medassistant.launcher` or `start-stop.bat`; web app on 8866.
 

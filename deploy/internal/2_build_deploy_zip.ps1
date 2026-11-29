@@ -33,7 +33,8 @@ if (-not $MutexAcquired) {
 }
 Write-Host "Build mutex held (one build at a time; released on exit)."
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# the technical files sit one level below the clickable wrappers in deploy\
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $PySrc  = Join-Path $RepoRoot 'python'
 $EngSrc = Join-Path $RepoRoot 'engine'
 $ModSrc = Join-Path $RepoRoot 'models'
@@ -41,14 +42,14 @@ $AppSrc = Join-Path $RepoRoot 'medassistant'
 $DataSrc = Join-Path $RepoRoot 'data'
 
 if (-not (Test-Path -LiteralPath (Join-Path $PySrc 'python.exe'))) {
-    throw "python.exe not found at '$PySrc'. Run deploy/1_bootstrap_runtime.ps1 first."
+    throw "python.exe not found at '$PySrc'. Run deploy\1_bootstrap_runtime.bat first."
 }
 if (-not (Test-Path -LiteralPath (Join-Path $EngSrc 'llamacpp\llama-server.exe'))) {
-    throw "llama-server.exe not found under engine\. Run deploy/fetch_llamacpp.ps1 first."
+    throw "llama-server.exe not found under engine\. Run deploy\fetch_llamacpp.bat first."
 }
 foreach ($g in 'medgemma1.5-4b-q4km-text-only.gguf', 'bge-m3-f16.gguf') {
     if (-not (Test-Path -LiteralPath (Join-Path $ModSrc $g))) {
-        throw "model GGUF not found: models\$g. Run deploy/fetch_bge.ps1 first."
+        throw "model GGUF not found: models\$g. Run deploy\fetch_bge.bat for bge-m3; medgemma is built by scripts/strip_vision_gguf.py."
     }
 }
 # the video presentation ships at the zip root (a gitignored build input,
@@ -62,6 +63,11 @@ if (-not (Test-Path -LiteralPath $VideoSrc)) {
 $StagingApp = Join-Path $StagingRoot 'med_assistant'
 if (-not $ZipDir) { $ZipDir = $RepoRoot }
 $ZipPath = Join-Path $ZipDir $ZipName
+# a zip folder named on the command line may not exist yet: create it, instead
+# of losing a finished staging over an empty directory
+if (-not (Test-Path -LiteralPath $ZipDir)) {
+    New-Item -ItemType Directory -Force -Path $ZipDir | Out-Null
+}
 
 Write-Host "Repo root : $RepoRoot"
 Write-Host "Zip target: $ZipPath"

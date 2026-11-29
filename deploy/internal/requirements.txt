@@ -1,10 +1,10 @@
-# med_assistant portable runtime — freeze-pinned (deploy/1_bootstrap_runtime.ps1
-# installs these into the embeddable CPython; deploy/2_build_deploy_zip.ps1 bakes
+# med_assistant portable runtime — freeze-pinned (1_bootstrap_runtime.ps1 next to
+# this file installs these into the embeddable CPython; 2_build_deploy_zip.ps1 bakes
 # python\ into the zip). Runtime-only: dev packages (pytest, pluggy, ...) are
 # excluded by the zip build's exclusion list and never installed here.
 #
 # Regenerate from the validated dev venv:
-#   .venv\Scripts\python -m pip freeze > deploy/requirements.txt
+#   .venv\Scripts\python -m pip freeze > deploy/internal/requirements.txt
 # then remove dev packages by hand (this file must stay runtime-only).
 annotated-doc==0.0.5
 annotated-types==0.8.0

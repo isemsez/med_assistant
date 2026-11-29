@@ -1,18 +1,23 @@
-# Fetch the pinned bge-m3 F16 GGUF (deploy/bge-pin.txt) into <repo>\models.
+# Fetch the pinned bge-m3 F16 GGUF (bge-pin.txt next to this file) into <repo>\models.
 # Idempotent: skips the download when the file already matches the pin hash.
+# The clickable entry is deploy\fetch_bge.bat, one level up.
 #
-#   pwsh deploy/fetch_bge.ps1            # -> models\bge-m3-f16.gguf
-#   pwsh deploy/fetch_bge.ps1 -Force     # re-download even if present
+#   pwsh deploy/internal/fetch_bge.ps1            # -> models\bge-m3-f16.gguf
+#   pwsh deploy/internal/fetch_bge.ps1 -Force     # re-download even if present
 [CmdletBinding()]
 param([switch]$Force)
 
 $ErrorActionPreference = 'Stop'
+# no progress bar: it slows Invoke-WebRequest in Windows PowerShell 5.1 several
+# times over on this 1.1 GB download
+$ProgressPreference = 'SilentlyContinue'
 try {
     [Net.ServicePointManager]::SecurityProtocol =
         [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 } catch { }
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# the technical files sit one level below the clickable wrappers in deploy\
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Target = Join-Path $RepoRoot 'models\bge-m3-f16.gguf'
 
 $PinFile = Join-Path $PSScriptRoot 'bge-pin.txt'
