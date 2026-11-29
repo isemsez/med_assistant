@@ -271,6 +271,9 @@ class TestShippedSeed(unittest.TestCase):
         if not seed.is_file():
             self.skipTest("sessions_seed.sqlite not present")
         docs = config.load_docs_meta()
+        # the PDF corpus is a local asset, never in git (a fresh checkout has
+        # an empty folder at most): the disk is checked only where a corpus is
+        corpus = any(config.CLINREC_DIR.glob("*.pdf"))
         conn = sqlite3.connect(f"file:{seed.as_posix()}?mode=ro", uri=True)
         conn.row_factory = sqlite3.Row
         try:
@@ -308,7 +311,7 @@ class TestShippedSeed(unittest.TestCase):
                     for r in rows:
                         meta = docs[r["code_version"]]
                         self.assertEqual(unquote(r["url"]), "/data/pdf/" + meta["file"])
-                        if config.CLINREC_DIR.is_dir():  # the PDF corpus is not in git
+                        if corpus:
                             self.assertTrue(
                                 (config.CLINREC_DIR / meta["file"]).is_file(),
                                 r["code_version"])
