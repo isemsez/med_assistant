@@ -17,7 +17,7 @@ $FileAttributeDirectory = 0x10
 # per-build guards below run after the fact: build B's staging wipe or zip
 # overwrite can still destroy build A's VERIFIED artifact after A passed its
 # own checks. One build at a time, machine-wide. A crashed holder abandons
-# the mutex — ownership transfers on the next WaitOne (AbandonedMutexException),
+# the mutex: ownership transfers on the next WaitOne (AbandonedMutexException),
 # so a dead build never wedges the machine.
 $BuildMutex = New-Object System.Threading.Mutex($false,
     'Local\med_assistant_build_deploy_zip')
@@ -29,7 +29,7 @@ try {
 }
 if (-not $MutexAcquired) {
     throw "Another build is already running (mutex Local\med_assistant_build_deploy_zip). " +
-        "Staging '$StagingRoot' and zip '$ZipPath' are shared paths — one build at a time."
+        "Staging '$StagingRoot' and zip '$ZipPath' are shared paths: one build at a time."
 }
 Write-Host "Build mutex held (one build at a time; released on exit)."
 
@@ -92,9 +92,9 @@ $DataWhitelist = @(
 )
 # Local-only entries: runtime artifacts and build-time inputs that must exist
 # in the dev tree but are never staged. Anything outside both lists is a stray
-# file the whitelist copy would silently ignore — fail loudly instead.
+# file the whitelist copy would silently ignore: fail loudly instead.
 # select_cache.yaml: the machine-written pair-verdict select cache with the
-# owner's 👎/👍 revisions — per-machine state, like sessions.sqlite.
+# owner's thumbs-down/thumbs-up revisions: per-machine state, like sessions.sqlite.
 $DataLocalOnly = @(
     'backups',
     'sessions.sqlite',
@@ -131,18 +131,18 @@ $LlamaCppTag = Get-PinValue $pin 'tag'
 # --- index freshness stamp ---------------------------------------------------
 $IndexMeta = Join-Path $DataSrc 'index\meta.json'
 if (-not (Test-Path -LiteralPath $IndexMeta)) {
-    throw "data\index\meta.json missing — run python -m medassistant build-index first."
+    throw "data\index\meta.json missing: run python -m medassistant build-index first."
 }
 $IndexMetaJson = Get-Content -LiteralPath $IndexMeta -Raw -Encoding UTF8 | ConvertFrom-Json
 $IndexStamp = if ($IndexMetaJson.PSObject.Properties.Name -contains 'docs_meta_sha1') {
     $IndexMetaJson.docs_meta_sha1
 } else { $null }
 if (-not $IndexStamp) {
-    throw "data\index\meta.json has no docs_meta_sha1 stamp — rebuild the index."
+    throw "data\index\meta.json has no docs_meta_sha1 stamp: rebuild the index."
 }
 # Verify the index was built against the current docs_meta (freshness gate).
 # The stamp must be computed by the same canonical hash gindex.build_index
-# writes (json.dumps sort_keys) — recompute here through the real package so
+# writes (json.dumps sort_keys): recompute here through the real package so
 # the representations cannot drift. A stale index fails the build.
 $HashScript = @'
 import json, sys
@@ -182,7 +182,7 @@ $ScriptsSrc = Join-Path $PySrc 'Scripts'
 if (Test-Path -LiteralPath $ScriptsSrc) { $XdExclude.Add($ScriptsSrc) }
 
 # robocopy still emits one stray blank line when fully silenced (/NP /NFL /NDL
-# /NJH /NJS) — capture and print only non-blank lines, so the log has no gaps
+# /NJH /NJS): capture and print only non-blank lines, so the log has no gaps
 # while real error text (robocopy reports errors on stdout) stays visible.
 $RcOut = robocopy $PySrc $PyDst /E /R:1 /W:1 /MT:16 /NFL /NDL /NJH /NJS /NP /XD $XdExclude /XF '*.pyc' '*.pyo'
 $RcOut | Where-Object { $_ -match '\S' } | Write-Host
@@ -224,7 +224,7 @@ $AppModules = @(
     'regression.py','select_cache.py','stats.py','store.py'
 )
 # A module missing from this list ships a zip that crashes at startup with
-# ModuleNotFoundError — fail the build on any .py the whitelist would drop.
+# ModuleNotFoundError: fail the build on any .py the whitelist would drop.
 $BadMod = Get-ChildItem -LiteralPath $AppSrc -Filter '*.py' -File |
     Where-Object { -not ($_.Name -in $AppModules) }
 if ($BadMod) {
@@ -311,7 +311,7 @@ foreach ($f in $HideFiles) {
 
 # --- disk-space guard ----------------------------------------------------------
 # The zip can never exceed the staged bytes (compression), so require staging
-# + 2 GB headroom on the TARGET drive before writing anything — a zip write
+# + 2 GB headroom on the TARGET drive before writing anything: a zip write
 # that dies on a full disk leaves a truncated file that still looks like a
 # normal artifact.
 $StagedBytes = (Get-ChildItem -LiteralPath $StagingApp -Recurse -File -Force |
@@ -340,11 +340,11 @@ $ZipSw.Stop()
 Write-Host "Zip written in $([math]::Round($ZipSw.Elapsed.TotalSeconds, 1)) s."
 
 # --- zip integrity check --------------------------------------------------------
-# A zip write that dies mid-way (disk full) loses its central directory — the
+# A zip write that dies mid-way (disk full) loses its central directory: the
 # file fails to OPEN, not to extract, so opening read-mode and counting file
 # entries catches it while staging is still around for diagnosis. Entry name
 # separators differ by PowerShell generation ('/' on .NET 8, '\' on .NET
-# Framework) — filter both before comparing.
+# Framework): filter both before comparing.
 $StagedFiles = @(Get-ChildItem -LiteralPath $StagingApp -Recurse -File -Force)
 $ZipCheck = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
 try {
@@ -352,7 +352,7 @@ try {
         Where-Object { $_.FullName -notmatch '/$|\\$' })
     if ($ZipFileEntries.Count -ne $StagedFiles.Count) {
         throw "zip integrity check failed: $($ZipFileEntries.Count) file entries " +
-            "vs $($StagedFiles.Count) staged files — '$ZipPath' is incomplete, do NOT extract. " +
+            "vs $($StagedFiles.Count) staged files: '$ZipPath' is incomplete, do NOT extract. " +
             "Staging kept at '$StagingApp'."
     }
 } finally { $ZipCheck.Dispose() }
@@ -393,6 +393,6 @@ Write-Host "(Total Commander / WinRAR restore it on extract). For Explorer/.NET 
 Write-Host "run hide_coding_dirs.bat once after unzip."
 
 # release the build mutex on the success path (a thrown build exits the
-# process, which closes the handle — the next run acquires it abandoned)
+# process, which closes the handle: the next run acquires it abandoned)
 if ($MutexAcquired) { $BuildMutex.ReleaseMutex() }
 $BuildMutex.Dispose()

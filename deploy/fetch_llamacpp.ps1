@@ -33,7 +33,7 @@ if ((Test-Path -LiteralPath $OutputDir) -and (Test-Path -LiteralPath $stampFile)
     Write-Host "llama.cpp $tag already installed at $OutputDir (use -Force to re-download)"
     exit 0
   }
-  Write-Host "Installed tag ($storedTag) does not match pin ($tag) — re-downloading."
+  Write-Host "Installed tag ($storedTag) does not match pin ($tag): re-downloading."
 }
 
 # --- download -------------------------------------------------------------

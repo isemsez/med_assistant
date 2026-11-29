@@ -12,19 +12,24 @@
 
     The stock embeddable ships WITHOUT pip, so get-pip.py is used to bootstrap
     it. Network access to python.org and PyPI is required. Target machine is
-    offline by design — python\ is baked into the zip once here.
+    offline by design: python\ is baked into the zip once here.
 
-    Both downloads are sha256-verified against deploy/cpython-pin.txt — the
+    Both downloads are sha256-verified against deploy/cpython-pin.txt: the
     interpreter baked into every deploy zip must not come from an unverified
     fetch (same pattern as llamacpp-pin/bge-pin).
 
-.PARAMETER Target
+    Runs under Windows PowerShell 5.1 (all a clean Windows ships with) as
+    well as pwsh 7, so this file stays pure ASCII: 5.1 reads a BOM-less script
+    in the system ANSI codepage, where a typographic dash decodes to a quote
+    character and the script stops parsing.
+
+    .PARAMETER Target
     Destination directory for the runtime. Defaults to <repo>\python. Refuses
     to clobber a non-empty existing directory unless -Force is given.
 
 .PARAMETER PythonVersion
     Exact CPython version to fetch from python.org. Default: 3.13.5. Must
-    match the pin file — a different version fails verification until
+    match the pin file: a different version fails verification until
     cpython-pin.txt is re-pinned consciously.
 
 .PARAMETER Force
@@ -85,7 +90,7 @@ New-Item -ItemType Directory -Force -Path $Target | Out-Null
 New-Item -ItemType Directory -Force -Path $TempRoot | Out-Null
 
 # --- pin verification (owner review) ------------------------------------------
-# The interpreter and get-pip.py are baked into every deploy zip — a corrupted
+# The interpreter and get-pip.py are baked into every deploy zip: a corrupted
 # or substituted download must not ship to the doctor's machine. sha256 (+size)
 # verified against deploy\cpython-pin.txt BEFORE use, same pattern as
 # fetch_llamacpp.ps1 / fetch_bge.ps1: a mismatch deletes the artifact and
@@ -107,14 +112,14 @@ if ($EmbedUrl -ne $PinUrl) {
 function Confirm-PinnedDownload {
     param([string]$Path, [string]$Sha, [string]$Size, [string]$Label)
     if (-not (Test-Path -LiteralPath $Path)) {
-        throw "$Label missing at '$Path' — the download step did not run."
+        throw "$Label missing at '$Path': the download step did not run."
     }
     $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
     $len = (Get-Item -LiteralPath $Path).Length
     if ($hash -ne $Sha.ToLower() -or $len -ne [long]$Size) {
         Remove-Item -LiteralPath $Path -Force
         throw "$Label failed pin verification: got sha256 $hash ($len bytes), " +
-            "pinned $Sha ($Size bytes). The bad artifact was DELETED — re-run to " +
+            "pinned $Sha ($Size bytes). The bad artifact was DELETED: re-run to " +
             "re-download; if the source genuinely moved, re-pin cpython-pin.txt."
     }
     Write-Host "$Label verified (sha256 + size ok)."
