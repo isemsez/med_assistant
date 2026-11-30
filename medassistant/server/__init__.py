@@ -1,6 +1,6 @@
 """Chat service: SSE streaming answers + background appendix (architecture.md §4).
 
-Run: uvicorn medassistant.server:app --host 127.0.0.1 --port 8642
+Run: uvicorn medassistant.server:app --host 127.0.0.1 --port 8866
 """
 
 import json
@@ -90,13 +90,6 @@ def _unregister_turn(app, sid, turn):
 @app.on_event("startup")
 def _wire():
     app.state.audit = audit_mod.Audit(config.AUDIT_LOG_PATH)
-    # example conversations, only when no sessions DB exists yet (a fresh
-    # install) — first, so the backup below snapshots the seeded DB too
-    try:
-        if store_mod.seed_if_missing():
-            app.state.audit.log("sessions_seeded")
-    except Exception as e:  # a failed seed must never block the app
-        app.state.audit.log("seed_failed", error=str(e))
     # backup BEFORE load_store: load_store runs _migrate() in its
     # constructor — backing up after it would snapshot the already-migrated
     # DB, leaving a bad migration without a same-boot fallback
@@ -159,6 +152,13 @@ def get_messages(session_id: int):
     for m in msgs:
         if m.get("role") == "user" and m.get("kind") == "pdf":
             m["pdf_payload"] = split_pdf_prefix(m.get("content") or "")
+        # a stored appendix keeps the links of the machine it was made on:
+        # the example chats and older turns link to what is on disk HERE,
+        # else to the Ministry's site
+        if m.get("appendix"):
+            appendix.relink(m["appendix"],
+                            getattr(app.state.pipe, "docs", None) or {},
+                            config.CLINREC_DIR)
     return msgs
 
 
@@ -515,7 +515,9 @@ def chat(req: ChatRequest):
                                       "X-Accel-Buffering": "no"})
 
 
-# local guideline PDFs for the appendix links; mounted before the "/" catch-all.
-# StaticFiles(check_dir=True) makes a missing corpus a clear startup failure.
-app.mount("/data/pdf", StaticFiles(directory=config.CLINREC_DIR), name="pdf")
+# local guideline PDFs for the appendix links — only where the corpus is on
+# disk: without the folder (a developer's checkout) every guideline link
+# goes to the Ministry's site. Mounted before the "/" catch-all.
+if config.CLINREC_DIR.is_dir():
+    app.mount("/data/pdf", StaticFiles(directory=config.CLINREC_DIR), name="pdf")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

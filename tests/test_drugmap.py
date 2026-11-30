@@ -324,7 +324,7 @@ class TestEndingsGuard(unittest.TestCase):
 
 class TestPairColumn(unittest.TestCase):
     """Bilingual МНН strings come ready-made from the inn_pair column
-    (scripts/inn_to_en.py); the runtime only reads them."""
+    (deploy/internal/scripts/inn_to_en.py); the runtime only reads them."""
 
     def test_pair_column_renders_per_component(self):
         m = DrugMap([("Сорбифер Дурулес", "Железа сульфат+[Аскорбиновая"

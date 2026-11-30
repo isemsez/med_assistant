@@ -22,6 +22,8 @@ from fastapi.testclient import TestClient
 from medassistant import llm
 
 PDF_FILE = "777_1_Тестовая рекомендация.pdf"
+DOCS = {"777_1": {"code_version": "777_1", "name": "Тестовая рекомендация",
+                  "url": "https://x/1", "file": PDF_FILE}}
 TMP = None
 srv = None
 
@@ -38,8 +40,7 @@ def setUpModule():
         encoding="utf-8")
     index_dir = TMP / "index"
     index_dir.mkdir()
-    docs = {"777_1": {"code_version": "777_1", "name": "Тестовая рекомендация",
-                      "url": "https://x/1", "file": PDF_FILE}}
+    docs = DOCS
     from medassistant import gindex
     (index_dir / "meta.json").write_text(
         json.dumps({"dim": 4, "rows": [{"code_version": "777_1",
@@ -49,9 +50,6 @@ def setUpModule():
                     "docs_meta_count": 1}, ensure_ascii=False),
         encoding="utf-8")
     os.environ["SESSIONS_DB"] = str(TMP / "sessions.sqlite")
-    # no seed in TMP: every test below starts on an empty chat list, never on
-    # the shipped examples
-    os.environ["SESSIONS_SEED_DB"] = str(TMP / "no-seed.sqlite")
     os.environ["AUDIT_LOG"] = str(TMP / "audit.jsonl")
     os.environ["CLINREC_DIR"] = str(TMP / "pdf")
     os.environ["DOCS_META"] = str(TMP / "docs_meta.json")
@@ -65,9 +63,8 @@ def setUpModule():
         "## Диагнозы\n- тест", encoding="utf-8")
     os.environ["CARD_DIR"] = str(cards_dir)
     import medassistant.config
-    # reload BEFORE the first server import: at import time the /data/pdf
-    # mount reads config.CLINREC_DIR from the cached module — a fresh
-    # checkout without data/clinrec_minzdrav would crash on the default path
+    # reload BEFORE the first server import: at import time the server reads
+    # the cached config (it mounts /data/pdf where the corpus folder exists)
     importlib.reload(medassistant.config)
     import medassistant.server
     importlib.reload(medassistant.server)
@@ -75,15 +72,11 @@ def setUpModule():
 
 
 def tearDownModule():
-    for k in ("SESSIONS_DB", "SESSIONS_SEED_DB", "AUDIT_LOG", "CLINREC_DIR",
+    for k in ("SESSIONS_DB", "AUDIT_LOG", "CLINREC_DIR",
               "DOCS_META", "INDEX_DIR", "CARD_DIR", "DRUGS_DB"):
         os.environ.pop(k, None)
     import medassistant.config
     importlib.reload(medassistant.config)
-    # a fresh checkout has no data/clinrec_minzdrav yet; the server reload
-    # below mounts it at import — create it empty so the reload survives
-    # (the dir is gitignored and needed by any real run anyway)
-    Path(medassistant.config.CLINREC_DIR).mkdir(parents=True, exist_ok=True)
     import medassistant.server
     importlib.reload(medassistant.server)
     shutil.rmtree(TMP, ignore_errors=True)
@@ -117,6 +110,7 @@ class FakePipe:
         self.appendix_error = appendix_error
         self.calls = []
         self.select_cache = None  # pair-verdict cache (TestVerdicts fills it)
+        self.docs = DOCS  # the register stored pdf links are relinked with
         # "events" (default) | "endless" (streams forever; the server's stop
         # flag breaks the loop) | "cancel_sim" (waits for the flag, then
         # raises LLMCancelled — the instant-drop path)
@@ -205,64 +199,6 @@ class TestSessions(Base):
         self.assertEqual(
             self.client.post("/api/chat",
                              json={"session_id": 999, "question": "q"}).status_code, 404)
-
-
-class TestSeed(unittest.TestCase):
-    """A fresh install: no sessions DB -> server startup copies the shipped
-    examples in. An existing DB is never touched, so a deleted example stays
-    deleted."""
-
-    def setUp(self):
-        import medassistant.config as config
-        from medassistant.store import Store
-        self.saved = (config.SESSIONS_DB, config.SESSIONS_SEED_DB)
-        self.tmp = Path(tempfile.mkdtemp())
-        seed = self.tmp / "seed.sqlite"
-        s = Store(seed)
-        self.sid = s.new_session_titled("Пример: патогенез гриппа")
-        s.add_message(self.sid, "user", "Пример: патогенез гриппа")
-        s.add_message(self.sid, "assistant", "Пример ответа.")
-        s.close()
-        self.db = self.tmp / "sessions.sqlite"
-        config.SESSIONS_DB = str(self.db)
-        config.SESSIONS_SEED_DB = str(seed)
-
-    def tearDown(self):
-        if getattr(self, "_cm", None):
-            self._cm.__exit__(None, None, None)
-        import medassistant.config as config
-        config.SESSIONS_DB, config.SESSIONS_SEED_DB = self.saved
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def _start(self):
-        self.client, self._cm = make_client(FakePipe())
-
-    def test_fresh_install_opens_on_examples(self):
-        self.assertFalse(self.db.exists())
-        self._start()
-        sessions = self.client.get("/api/sessions").json()
-        self.assertEqual([(s["id"], s["title"], s["n_messages"]) for s in sessions],
-                         [(self.sid, "Пример: патогенез гриппа", 2)])
-        msgs = self.client.get(f"/api/sessions/{self.sid}/messages").json()
-        self.assertEqual([m["content"] for m in msgs],
-                         ["Пример: патогенез гриппа", "Пример ответа."])
-        stages = [json.loads(line)["stage"]
-                  for line in Path(srv.config.AUDIT_LOG_PATH).read_text(
-                      encoding="utf-8").splitlines() if line.strip()]
-        self.assertIn("sessions_seeded", stages)
-        # the doctor's own chat lands in the same DB, after the examples
-        own = self.client.post("/api/sessions", json={"title": ""}).json()["id"]
-        self.assertGreater(own, self.sid)
-
-    def test_existing_db_is_not_reseeded(self):
-        self._start()
-        self.assertEqual(
-            self.client.delete(f"/api/sessions/{self.sid}").json(), {"ok": True})
-        self._cm.__exit__(None, None, None)
-        self._start()  # next boot: the DB exists, nothing is copied back
-        self.assertEqual(self.client.get("/api/sessions").json(), [])
-        self.assertFalse((self.tmp / "sessions.sqlite.seed-tmp").exists(),
-                         "no temp file is left behind")
 
 
 class TestChat(Base):
@@ -997,6 +933,90 @@ class TestVerdicts(unittest.TestCase):
             self.assertEqual(r.status_code, 503)
         finally:
             cm.__exit__(None, None, None)
+
+
+class TestStoredLinks(Base):
+    """A stored appendix keeps the links of the machine it was made on: the
+    example chats and older turns are relinked for THIS one when read, the
+    stored payload itself is never rewritten."""
+
+    PAYLOAD = {
+        "by_disease": [{"disease": "ХСН", "picks": [
+            {"code_version": "777_1", "name": "Тестовая рекомендация",
+             "url": "https://elsewhere/1", "path": "D:\\other\\777_1.pdf"}]}],
+        "filtered_out": [
+            {"code_version": "777_1", "name": "Тестовая рекомендация",
+             "url": "/data/pdf/old"}],
+    }
+
+    def _store_turn(self):
+        store = srv.app.state.store
+        sid = store.create_session("Пример")
+        store.add_message(sid, "assistant", "Пример ответа.",
+                          appendix_payload=self.PAYLOAD)
+        return sid
+
+    def test_pdf_on_disk_is_linked_locally(self):
+        sid = self._store_turn()
+        picks = self.client.get(f"/api/sessions/{sid}/messages").json()[0][
+            "appendix"]["by_disease"][0]["picks"]
+        local = "/data/pdf/" + quote(PDF_FILE)
+        self.assertEqual(picks[0]["url"], local)
+        self.assertEqual(picks[0]["path"],
+                         str(Path(srv.config.CLINREC_DIR) / PDF_FILE))
+        # the stored row is not rewritten: the next machine relinks again
+        stored = srv.app.state.store.get_messages(sid)[0]["appendix"]
+        self.assertEqual(stored["by_disease"][0]["picks"][0]["url"],
+                         "https://elsewhere/1")
+
+    def test_pdf_missing_links_to_the_register(self):
+        import medassistant.config as config
+        sid = self._store_turn()
+        saved = config.CLINREC_DIR
+        config.CLINREC_DIR = TMP / "no-pdf"
+        try:
+            msg = self.client.get(f"/api/sessions/{sid}/messages").json()[0]
+        finally:
+            config.CLINREC_DIR = saved
+        picks = msg["appendix"]["by_disease"][0]["picks"]
+        self.assertEqual(picks[0]["url"], "https://x/1")
+        self.assertNotIn("path", picks[0])
+        self.assertEqual(msg["appendix"]["filtered_out"][0]["url"], "https://x/1")
+
+
+class TestWithoutPdfFolder(unittest.TestCase):
+    """A machine without the local corpus (a developer's checkout): the app
+    starts and serves its pages; a local pdf link is simply not served."""
+
+    def setUp(self):
+        import medassistant.config as config
+        from medassistant import health
+        self._saved = os.environ.get("CLINREC_DIR")
+        os.environ["CLINREC_DIR"] = str(TMP / "no-pdf")
+        importlib.reload(config)
+        importlib.reload(srv)
+        health._cache.clear()
+        self.client, self._cm = make_client(FakePipe())
+
+    def tearDown(self):
+        self._cm.__exit__(None, None, None)
+        import medassistant.config as config
+        from medassistant import health
+        os.environ["CLINREC_DIR"] = self._saved
+        importlib.reload(config)
+        importlib.reload(srv)
+        health._cache.clear()
+
+    def test_app_starts_and_pages_work(self):
+        from medassistant import health
+        self.assertFalse((TMP / "no-pdf").exists())
+        self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/admin").status_code, 200)
+        self.assertEqual(
+            self.client.get("/data/pdf/" + quote(PDF_FILE)).status_code, 404)
+        corpus = health.check_corpus()
+        self.assertTrue(corpus["ok"])
+        self.assertEqual(corpus["pdfs"], 0)
 
 
 if __name__ == "__main__":

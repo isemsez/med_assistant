@@ -1,0 +1,83 @@
+{
+ "title": "(Не размышляй! Ответь коротко — да или нет!)\nАспирин применя",
+ "created_at": "2026-10-17T15:44:34+00:00",
+ "updated_at": "2026-10-17T15:45:13+00:00",
+ "card_file": null,
+ "messages": [
+  {
+   "role": "user",
+   "content": "(Не размышляй! Ответь коротко — да или нет!)\nАспирин применяют при инфаркте?",
+   "created_at": "2026-10-17T15:44:42+00:00",
+   "kind": "chat",
+   "drug_map": [
+    {
+     "trade": "Аспирин",
+     "inn": "ацетилсалициловая кислота",
+     "token": "аспирин",
+     "en": "ацетилсалициловая кислота (acetylsalicylic acid)"
+    }
+   ],
+   "reasoning": null,
+   "appendix": null
+  },
+  {
+   "role": "assistant",
+   "content": "Да.",
+   "created_at": "2026-10-17T15:44:50+00:00",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": null,
+   "appendix": {
+    "status": "ok",
+    "diseases": [
+     "инфаркт"
+    ],
+    "dropped": [],
+    "by_disease": [
+     {
+      "disease": "инфаркт",
+      "picks": [
+       {
+        "code_version": "154_4",
+        "name": "Острый коронарный синдром без подъема сегмента ST электрокардиограммы",
+        "url": "/data/pdf/154_4_%D0%9E%D1%81%D1%82%D1%80%D1%8B%D0%B9%20%D0%BA%D0%BE%D1%80%D0%BE%D0%BD%D0%B0%D1%80%D0%BD%D1%8B%D0%B9%20%D1%81%D0%B8%D0%BD%D0%B4%D1%80%D0%BE%D0%BC%20%D0%B1%D0%B5%D0%B7%20%D0%BF%D0%BE%D0%B4%D1%8A%D0%B5%D0%BC%D0%B0%20%D1%81%D0%B5%D0%B3%D0%BC%D0%B5%D0%BD%D1%82%D0%B0%20ST%20%D1%8D%D0%BB%D0%B5%D0%BA%D1%82%D1%80%D0%BE%D0%BA%D0%B0%D1%80%D0%B4%D0%B8%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%BC%D1%8B.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\154_4_Острый коронарный синдром без подъема сегмента ST электрокардиограммы.pdf"
+       },
+       {
+        "code_version": "155_2",
+        "name": "Стабильная ишемическая болезнь сердца",
+        "url": "/data/pdf/155_2_%D0%A1%D1%82%D0%B0%D0%B1%D0%B8%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B8%D1%88%D0%B5%D0%BC%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F%20%D0%B1%D0%BE%D0%BB%D0%B5%D0%B7%D0%BD%D1%8C%20%D1%81%D0%B5%D1%80%D0%B4%D1%86%D0%B0.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\155_2_Стабильная ишемическая болезнь сердца.pdf"
+       },
+       {
+        "code_version": "157_5",
+        "name": "Острый инфаркт миокарда с подъемом сегмента ST электрокардиограммы",
+        "url": "/data/pdf/157_5_%D0%9E%D1%81%D1%82%D1%80%D1%8B%D0%B9%20%D0%B8%D0%BD%D1%84%D0%B0%D1%80%D0%BA%D1%82%20%D0%BC%D0%B8%D0%BE%D0%BA%D0%B0%D1%80%D0%B4%D0%B0%20%D1%81%20%D0%BF%D0%BE%D0%B4%D1%8A%D0%B5%D0%BC%D0%BE%D0%BC%20%D1%81%D0%B5%D0%B3%D0%BC%D0%B5%D0%BD%D1%82%D0%B0%20ST%20%D1%8D%D0%BB%D0%B5%D0%BA%D1%82%D1%80%D0%BE%D0%BA%D0%B0%D1%80%D0%B4%D0%B8%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%BC%D1%8B.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\157_5_Острый инфаркт миокарда с подъемом сегмента ST электрокардиограммы.pdf"
+       }
+      ],
+      "auto_pick": false
+     }
+    ],
+    "notes": [],
+    "appendix_text": "Клинические рекомендации Минздрава России (для проверки):\n— «Острый коронарный синдром без подъема сегмента ST электрокардиограммы» (154_4): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\154_4_Острый коронарный синдром без подъема сегмента ST электрокардиограммы.pdf\n— «Стабильная ишемическая болезнь сердца» (155_2): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\155_2_Стабильная ишемическая болезнь сердца.pdf\n— «Острый инфаркт миокарда с подъемом сегмента ST электрокардиограммы» (157_5): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\157_5_Острый инфаркт миокарда с подъемом сегмента ST электрокардиограммы.pdf",
+    "filtered_out": [
+     {
+      "code_version": "814_1",
+      "name": "Ишемический инсульт и транзиторная ишемическая атака",
+      "url": "/data/pdf/814_1_%D0%98%D1%88%D0%B5%D0%BC%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B8%D0%BD%D1%81%D1%83%D0%BB%D1%8C%D1%82%20%D0%B8%20%D1%82%D1%80%D0%B0%D0%BD%D0%B7%D0%B8%D1%82%D0%BE%D1%80%D0%BD%D0%B0%D1%8F%20%D0%B8%D1%88%D0%B5%D0%BC%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F%20%D0%B0%D1%82%D0%B0%D0%BA%D0%B0.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\814_1_Ишемический инсульт и транзиторная ишемическая атака.pdf",
+      "disease": "инфаркт"
+     },
+     {
+      "code_version": "153_2",
+      "name": "Миокардиты",
+      "url": "/data/pdf/153_2_%D0%9C%D0%B8%D0%BE%D0%BA%D0%B0%D1%80%D0%B4%D0%B8%D1%82%D1%8B.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\153_2_Миокардиты.pdf",
+      "disease": "инфаркт"
+     }
+    ]
+   }
+  }
+ ]
+}

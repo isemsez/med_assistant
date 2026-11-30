@@ -1,0 +1,13 @@
+# The chat model (owner review): Ollama's library medgemma1.5, tag 4b, pinned
+# by the blob digest - never by the tag (the library replaced the file once:
+# today's download differs from the October one only in two word-list names).
+# fetch_chat_model.ps1 downloads the blob, checks sha256 + size, builds the
+# text-only model with scripts\make_chat_model.py and checks the result
+# against result_sha256 + result_size: the file every regression row, every
+# loop setting and the example chats were made with.
+url=https://registry.ollama.ai/v2/library/medgemma1.5/blobs/sha256:a051c2bd4ab8d5b7f4df8eec344f2fdd603efb2d098da799dc16c95e9e8bc838
+sha256=a051c2bd4ab8d5b7f4df8eec344f2fdd603efb2d098da799dc16c95e9e8bc838
+size=3338928384
+result_sha256=7f44bc0e7c1010705026bb76db8a0cb832eb18674ad25b04edb9b82c17f03817
+result_size=2498468928
+result_name=medgemma1.5-4b-q4km-text-only.gguf

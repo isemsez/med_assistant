@@ -1,4 +1,3 @@
-.env
 __pycache__/
 *.pyc
 venv/
@@ -9,9 +8,7 @@ data/sessions.sqlite
 data/sessions.sqlite-shm
 data/sessions.sqlite-wal
 data/select_cache.yaml
-data/drugs.sqlite
 *grls.xlsx
-data/abbr2term.yaml
 *.mp4
 *.pptx
 
@@ -20,7 +17,8 @@ logs/
 .pytest_cache/
 .idea/
 .*/plans/
-models/*.gguf
 python/
-engine/
+engine/*
+!engine/models
+engine/models/*.gguf
 medassistant.zip

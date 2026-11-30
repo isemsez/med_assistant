@@ -1,1 +1,2 @@
 *.bat text eol=crlf
+deploy/internal/not_ready.txt text eol=crlf

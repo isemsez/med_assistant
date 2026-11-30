@@ -94,16 +94,17 @@ flowchart LR
 - **Дашборд:** `http://127.0.0.1:8866/admin` — счётчики использования и
   ошибок, латентности по стадиям из audit-журнала, автообновление 30 с.
 - **Health:** `GET /api/health` — три эндпоинта, свежесть индекса против
-  `docs_meta.json`, наличие pdf-корпуса; кэш 30 с.
-- **Канарейка при старте:** `python -m medassistant canary` — health-чеки +
+  `docs_meta.json`, число локальных pdf (их может не быть: тогда ссылки
+  ведут на сайт Минздрава); кэш 30 с.
+- **Канарейка при старте:** `.\python\python.exe -m medassistant canary` — health-чеки +
   один сквозной вопрос через реальный конвейер (~40 c, заодно прогрев
   моделей); предлагается при «ручном» запуске стека, exit 1 при неудаче.
-- **Регрессия на живом стеке:** `python -m medassistant regression` —
+- **Регрессия на живом стеке:** `.\python\python.exe -m medassistant regression` —
   `tests/goldens.jsonl` (16 сценариев): детерминированные поисковые строки +
   полные сквозные вопросы. Строка красная даже при «изящной деградации»
   (правильные ссылки, но зацикленное рассуждение отбора) — деградация
   должна быть видна, а не скрыта.
-- **Оффлайн-тесты:** `python -m unittest discover -s tests` — 457 тестов,
+- **Оффлайн-тесты:** `.\python\python.exe -m unittest discover -s tests` — 504 теста,
   без запущенных моделей; CI гоняет их на каждый пуш:
 ![tests](https://github.com/isemsez/med_assistant/actions/workflows/tests.yml/badge.svg)
 
@@ -124,61 +125,47 @@ flowchart LR
 
 ## Быстрый старт (разработка, Windows)
 
-Требуется: Windows x64, Python 3.11+, ~16 ГБ ОЗУ, ~10 ГБ на диске под модели
-и данные. PowerShell 7 нужен только для сборки деплой-zip; остальные шаги
-идут во встроенном PowerShell — кнопки `deploy\*.bat`.
+Требуется: Windows x64 и ~10 ГБ на диске под модели и данные. Ничего
+устанавливать не нужно: проект работает на встроенном Python (`python\`), а
+обе кнопки идут во встроенном Windows PowerShell.
 
 ```powershell
 git clone <this-repo> && cd med_assistant
-python -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
 
-# 1. Движок: pinned-сборка llama.cpp (Vulkan) -> engine\llamacpp\
-deploy\fetch_llamacpp.bat
+deploy\1_setup.bat    # готовит проект: python\, движок, обе модели,
+                      # примеры бесед, поисковый индекс (~5 ГБ загрузки
+                      # на чистой машине; повторный запуск уже готовое
+                      # не трогает)
 
-# 2. Модель эмбеддингов: bge-m3 F16 GGUF -> models\
-deploy\fetch_bge.bat
-
-# 3. Модель-ответчик: MedGemma 1.5 4B (Q4_K_M) -> вырезать vision-башню:
-pip install gguf
-python scripts/strip_vision_gguf.py --src <medgemma-4b-q4km.gguf> `
-    --out models/medgemma1.5-4b-q4km-text-only.gguf
-
-# 4. Данные: docs_meta.json уже в репо; pdf руководств положить в
-#    data\clinrec_minzdrav\, опционально data\abbr2term.yaml и
-#    data\drugs.sqlite (см. «Структура репозитория и данные»)
-
-# 5. Поднять только llama-серверы и построить индекс
-python -m medassistant.launcher --skip-web
-python -m medassistant build-index
-
-# 6. Полный стек: llama-серверы + веб-приложение http://127.0.0.1:8866
-#    (браузер откроется сам)
-python -m medassistant.launcher
+start-stop.bat        # запуск и остановка приложения (переключатель):
+                      # http://127.0.0.1:8866, браузер откроется сам
 ```
+
+Pdf руководств разработчику не нужны: пока их нет на диске, ссылки ведут на
+сайт Минздрава. Остальные данные уже в репо (`docs_meta.json`, словарь
+аббревиатур, регистр ГРЛС).
 
 CLI-эквиваленты (тот же конвейер без GUI; `canary`, `regression` и
 оффлайн-тесты — команды в разделе LLMOps):
 
 ```powershell
-python -m medassistant ask --question "Какие критерии диагностики ХСН?" --save
-python -m medassistant ask --question "pdf ХСН"                 # только подбор pdf
-python -m medassistant ask --question "Что с одышкой?" --card Иванова_МП.амбулаторная_карта.md
+.\python\python.exe -m medassistant ask --question "Какие критерии диагностики ХСН?" --save
+.\python\python.exe -m medassistant ask --question "pdf ХСН"                 # только подбор pdf
+.\python\python.exe -m medassistant ask --question "Что с одышкой?" --card Иванова_МП.амбулаторная_карта.md
 ```
 
 ## Деплой на машину врача
 
 ```powershell
-deploy\1_bootstrap_runtime.bat           # embeddable CPython -> python\ (двойной клик)
-deploy\2_build_deploy_zip.bat            # guarded-сборка medassistant.zip (~5.5 ГБ; нужен pwsh 7)
+deploy\1_setup.bat             # сначала: подготавливает проект (см. выше)
+deploy\2_build_deploy_zip.bat  # затем: medassistant.zip (~5.5 ГБ) — сам
+                               # докачивает 757 pdf руководств и видео
 ```
 
-В `deploy\` наверху лежат только кнопки (четыре `.bat`), вся техника — папкой
-ниже, в `deploy\internal\`. Кнопки движка, модели эмбеддингов и рантайма идут
-во встроенном Windows PowerShell без настройки; рантайм сам переходит на
-зеркало пакетов, если pypi.org недоступен в сети, и доводит прерванную сборку
-до конца.
+В `deploy\` наверху лежат только эти две кнопки, вся техника — папкой ниже,
+в `deploy\internal\`. Для сборки архива проект должен лежать в коротком
+пути: имена pdf длинные, а встроенный PowerShell ограничен 259 символами
+(скрипт сообщит об этом сам, до всяких загрузок).
 
 Целевая машина: распаковать zip в короткий путь (например `C:\med_assistant`),
 двойной клик `start-stop.bat` — ничего устанавливать не нужно. Требования
@@ -195,17 +182,19 @@ deploy\2_build_deploy_zip.bat            # guarded-сборка medassistant.zip
 | Путь | Что там | Как получить |
 |---|---|---|
 | `medassistant/` | пакет: config, llm, prompts, pipeline, appendix, gindex, abbr, drugmap, loopguard, select_cache, audit, store, health, stats, canary, regression, cards, cli, launcher, server/ (FastAPI + SSE + статика) | в репо |
-| `deploy/` | кнопки `.bat` (движок, модель эмбеддингов, рантайм, деплой-zip); вся техника в `deploy/internal/`: скрипты `.ps1`, пины, requirements.txt | в репо |
-| `scripts/` | одноразовые утилиты: strip_vision_gguf.py, grls_to_sqlite.py, inn_to_en.py, patch_gguf_kv.py | в репо |
+| `deploy/` | две кнопки: `1_setup.bat` (готовит проект), `2_build_deploy_zip.bat` (архив для врача); вся техника в `deploy/internal/`: скрипты `.ps1`, пины версий, `scripts/` (example_chats.py, make_chat_model.py, inn_to_en.py) | в репо |
+| `python/` | встроенный CPython, на котором работает весь проект | не в git; строит `deploy\1_setup.bat` |
+| `engine/llamacpp/` | движок llama.cpp (pinned-сборка) | не в git; качает `deploy\1_setup.bat`, пин в `deploy/internal/llamacpp-pin.txt` |
+| `engine/models/` | chat-шаблоны answerer.jinja / labeler.jinja | в репо |
+| `engine/models/*.gguf` | веса моделей | не в git; качает `deploy\1_setup.bat`, пины в `deploy/internal/*-pin.txt` |
 | `tests/` | оффлайн-тесты + goldens.jsonl (живая регрессия) | в репо |
-| `docs/` | architecture.md — авторитетное описание архитектуры; examples.md — примеры для проверки руками | в репо |
-| `models/` | chat-шаблоны answerer.jinja / labeler.jinja | в репо |
-| `models/*.gguf` | веса моделей | не в git; см. «Быстрый старт», пины в `deploy/internal/*-pin.txt` |
+| `docs/` | architecture.md — авторитетное описание архитектуры; examples.md — примеры для проверки руками; example_chats/ — шесть примеров бесед (по JSON-файлу на беседу): источник списка чатов новой установки | в репо |
 | `data/docs_meta.json` | метаданные 757 клинических руководств | в репо; официальные руководства Минздрава |
-| `data/clinrec_minzdrav/` | pdf руководств | не в git; официальный реестр Минздрава |
-| `data/abbr2term.yaml` | 4 506 медицинских аббревиатур (RuCCoD) | **в репо не входит: NO LICENSE, только внутреннее использование**; положите файл сами — без него поиск просто не расширяет аббревиатуры |
-| `data/drugs.sqlite` | регистр лекарств ГРЛС | `python scripts/grls_to_sqlite.py` из публичной выгрузки ГРЛС; без файла МНН-граундинг тихо выключен |
-| `data/index/` | эмбеддинг-индекс | `python -m medassistant build-index` |
+| `data/clinrec_minzdrav/` | pdf руководств | не в git; качает `deploy\2_build_deploy_zip.bat`; без них ссылки ведут на сайт Минздрава |
+| `data/abbr2term.yaml` | 4 506 медицинских аббревиатур (RuCCoD) | в репо; источник указан в заголовке файла |
+| `data/drugs.sqlite` | регистр лекарств ГРЛС | в репо; готовая выгрузка |
+| `data/index/` | эмбеддинг-индекс | `deploy\1_setup.bat` (или `.\python\python.exe -m medassistant.launcher --build-index`) |
+| `data/sessions.sqlite` | переписка | рабочее состояние; на чистой машине `deploy\1_setup.bat` создаёт его из примеров |
 | `data/patient_cards/` | 5 демонстрационных карт вымышленных пациентов | в репо; сделаны вручную |
 
 ## Ограничения и открытые вопросы (честно)

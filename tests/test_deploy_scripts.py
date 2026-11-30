@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -8,11 +9,22 @@ from pathlib import Path
 # cmd reads the .bat files in the console code page, same argument.
 REPO = Path(__file__).resolve().parents[1]
 DEPLOY = REPO / "deploy"
+INTERNAL = DEPLOY / "internal"
 CLICKABLES = sorted(DEPLOY.glob("*.bat"))              # what a person double-clicks
 SCRIPTS = (CLICKABLES
-           + sorted((DEPLOY / "internal").glob("*.ps1"))
-           + sorted((DEPLOY / "internal").glob("*.bat"))
+           + sorted(INTERNAL.glob("*.ps1"))
+           + sorted(INTERNAL.glob("*.bat"))
            + [REPO / "start-stop.bat"])
+
+
+def text_of(path):
+    return path.read_bytes().decode("ascii")
+
+
+def code_lines(path):
+    """A .bat file without its rem comments."""
+    return [line for line in text_of(path).splitlines()
+            if not line.strip().lower().startswith("rem")]
 
 
 class TestDeployScriptsAreAscii(unittest.TestCase):
@@ -20,10 +32,10 @@ class TestDeployScriptsAreAscii(unittest.TestCase):
         # the globs must not silently match nothing
         names = {p.name for p in SCRIPTS}
         self.assertLessEqual(
-            {"1_bootstrap_runtime.ps1", "2_build_deploy_zip.ps1",
-             "fetch_llamacpp.ps1", "fetch_bge.ps1", "start-stop.bat",
-             "1_bootstrap_runtime.bat", "2_build_deploy_zip.bat",
-             "fetch_llamacpp.bat", "fetch_bge.bat"},
+            {"1_setup.ps1", "2_build_deploy_zip.ps1", "build_runtime.ps1",
+             "fetch_llamacpp.ps1", "fetch_bge.ps1", "fetch_chat_model.ps1",
+             "hide_coding_dirs.bat", "start-stop.bat",
+             "1_setup.bat", "2_build_deploy_zip.bat"},
             names)
 
     def test_pure_ascii(self):
@@ -50,33 +62,97 @@ class TestDeployClickables(unittest.TestCase):
     files that ship in the zip sit one level down in deploy\\internal\\."""
 
     def test_top_level_holds_only_the_clickables(self):
-        self.assertEqual(
-            sorted(p.name for p in DEPLOY.iterdir()),
-            ["1_bootstrap_runtime.bat", "2_build_deploy_zip.bat",
-             "fetch_bge.bat", "fetch_llamacpp.bat", "internal"])
+        self.assertEqual(sorted(p.name for p in DEPLOY.iterdir()),
+                         ["1_setup.bat", "2_build_deploy_zip.bat", "internal"])
 
-    def test_each_clickable_calls_its_script(self):
+    def test_each_clickable_runs_in_the_built_in_powershell(self):
+        # a clean Windows has the built-in PowerShell only, and it allows no
+        # script by default: every button calls its script through
+        # powershell.exe with execution allowed for that one process, and
+        # keeps the window open so the result can be read
         for bat in CLICKABLES:
-            text = bat.read_bytes().decode("ascii")
-            self.assertIn("internal\\" + bat.with_suffix(".ps1").name, text)
-            # the console of a double-clicked file closes with the process
-            self.assertIn("pause", text)
+            text = text_of(bat)
+            self.assertIn("internal\\" + bat.with_suffix(".ps1").name, text,
+                          bat.name)
+            self.assertIn("WindowsPowerShell\\v1.0\\powershell.exe", text, bat.name)
+            self.assertIn("-ExecutionPolicy Bypass", text, bat.name)
+            self.assertNotIn("pwsh", text, bat.name)
+            self.assertIn("pause", text, bat.name)
 
-    def test_engine_model_runtime_need_no_pwsh(self):
-        # a clean Windows has the built-in PowerShell only: these three must
-        # not ask for pwsh, and allow scripts for their own process
-        for name in ("1_bootstrap_runtime.bat", "fetch_llamacpp.bat", "fetch_bge.bat"):
-            text = (DEPLOY / name).read_bytes().decode("ascii")
-            self.assertIn("WindowsPowerShell", text, name)
-            self.assertIn("-ExecutionPolicy Bypass", text, name)
-            self.assertNotIn("pwsh", text, name)
+    def test_setup_prepares_and_the_zip_only_packs(self):
+        # all downloading and preparing lives in the setup script; the zip
+        # build checks that the setup has run and packs
+        setup = text_of(INTERNAL / "1_setup.ps1")
+        for step in ("build_runtime.ps1", "fetch_llamacpp.ps1", "fetch_bge.ps1",
+                     "fetch_chat_model.ps1", "example_chats.py", "--build-index"):
+            self.assertIn(step, setup)
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertNotRegex(build, r"fetch_\w+\.ps1|build_runtime\.ps1")
+        self.assertIn("example_chats.py", build)
 
-    def test_zip_button_names_what_it_needs(self):
-        # the zip build is the one step on pwsh 7; without it the wrapper must
-        # say so instead of failing inside the build
-        text = (DEPLOY / "2_build_deploy_zip.bat").read_bytes().decode("ascii")
-        self.assertIn("pwsh.exe", text)
-        self.assertIn("PowerShell 7 is not installed", text)
+
+class TestStartStopIsAPureToggle(unittest.TestCase):
+    """Owner decision: start-stop.bat only starts and stops. It never
+    downloads or prepares anything, and the shipped entry path has no
+    PowerShell in it."""
+
+    def test_only_the_launcher_and_the_hide_helper_run(self):
+        calls = [line for line in code_lines(REPO / "start-stop.bat")
+                 if line.strip().startswith(("call", '"'))]
+        self.assertEqual(len(calls), 2, calls)
+        self.assertIn("launcher\\hide_coding_dirs.bat", calls[0])
+        self.assertIn("-m medassistant.launcher", calls[1])
+
+    def test_guard_names_the_setup_button(self):
+        self.assertIn("deploy\\1_setup.bat", text_of(REPO / "start-stop.bat"))
+        # the doctor's copy of the same file has no setup button: its one
+        # line comes from a Russian text file (the .bat itself stays ASCII)
+        self.assertIn("launcher\\not_ready.txt", text_of(REPO / "start-stop.bat"))
+        self.assertTrue((INTERNAL / "not_ready.txt").is_file())
+
+    def test_no_powershell_in_the_shipped_path(self):
+        for line in code_lines(REPO / "start-stop.bat"):
+            self.assertNotIn("powershell", line.lower())
+
+    def test_doctors_line_is_one_russian_line(self):
+        line = (INTERNAL / "not_ready.txt").read_text(encoding="utf-8")
+        self.assertEqual(len(line.strip().splitlines()), 1)
+        self.assertRegex(line, "[А-Яа-яЁё]")
+
+
+class TestModelNamesAgree(unittest.TestCase):
+    """The model file names live in three places: the launcher that loads
+    them, the pin the setup button checks them against, and the zip build
+    that packs them."""
+
+    def test_chat_model_pin(self):
+        from medassistant import launcher
+        pin = dict(re.findall(r"(?m)^(\w+)=(.+)$",
+                              text_of(INTERNAL / "chat-model-pin.txt")))
+        self.assertEqual(launcher.GGUF.name, pin["result_name"])
+        self.assertEqual(launcher.GGUF.parent.relative_to(launcher.ROOT).as_posix(),
+                         "engine/models")
+        # pinned by the blob digest, never by a tag
+        self.assertTrue(pin["url"].endswith("sha256:" + pin["sha256"]))
+        self.assertIn("medgemma1.5", pin["url"])
+
+    def test_zip_build_packs_what_the_launcher_loads(self):
+        from medassistant import launcher
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        for path in (launcher.GGUF, launcher.BGE_GGUF, launcher.ANSWERER_TEMPLATE,
+                     launcher.LABELER_TEMPLATE):
+            self.assertIn(path.name, build)
+
+    def test_zip_never_packs_a_settings_file_or_a_seed(self):
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertNotIn(".env", build)
+        self.assertNotIn("sessions_seed", build)
+
+    def test_pdfs_are_saved_through_a_literal_path(self):
+        # seven guideline names contain [ ]: Invoke-WebRequest reads -OutFile
+        # as a wildcard pattern and could not save them on a clean machine
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertIn("$Client.DownloadFile($row.url, $dst)", build)
 
 
 if __name__ == "__main__":

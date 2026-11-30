@@ -28,8 +28,8 @@ Trust policy (owner decision): only EXACT rule matches are written; the
 distance-1 tier is reported (--report) but never applied (a missing gloss
 costs nothing; a wrong gloss is the hallucination we are fighting).
 
-    python scripts/inn_to_en.py             # alter + update drugs.sqlite
-    python scripts/inn_to_en.py --report    # stats only, no writes
+    python -I deploy/internal/scripts/inn_to_en.py             # alter + update drugs.sqlite
+    python -I deploy/internal/scripts/inn_to_en.py --report    # stats only, no writes
 """
 
 import argparse
@@ -40,7 +40,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# the repo root: the script sits three folders below it
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from medassistant import config  # noqa: E402
 from medassistant.drugmap import PLACEHOLDER_INNS, clean_inn  # noqa: E402
 
@@ -279,7 +280,7 @@ class InnConverter:
             return None, None
         hits = [self.convert_component(p) for p in parts]
         ens = [h[0] if h else "" for h in hits]
-        lats = [h[1] if h else "" for h in hits]
+        lats = [(h[1] if h else "") or "" for h in hits]  # a composed gloss has no Latin form
         en = " + ".join(ens) if any(ens) else None
         lat = " + ".join(lats) if any(lats) else None
         return en, lat

@@ -15,7 +15,6 @@ the session — invisible chat metadata for picker preselection
 
 import datetime
 import json
-import os
 import shutil
 import sqlite3
 import threading
@@ -287,33 +286,3 @@ def backup(path=None, keep=None):
     for old in olds[keep:]:
         old.unlink()
     return dest
-
-
-def seed_if_missing(db_path=None, seed_path=None):
-    """Copy the shipped example conversations over the sessions DB when no
-    DB exists yet — a fresh install would open on an empty chat list.
-
-    The seed (config.SESSIONS_SEED_DB, built by scripts/
-    make_sessions_seed.py) is itself a plain sessions DB, so the examples
-    are ordinary chats afterwards: deletable, never re-added — the copy
-    runs only when the DB file is missing, and extracting a zip over an
-    installed copy never touches the physician's conversations. Returns
-    the DB path when it seeded, None when the DB was already there or no
-    seed file exists (a checkout without one starts empty as before).
-    """
-    from . import config
-    db_path = Path(db_path or config.SESSIONS_DB)
-    seed_path = Path(seed_path or config.SESSIONS_SEED_DB)
-    if db_path.exists() or not seed_path.is_file():
-        return None
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    # via a sibling temp file: a copy that dies midway must not leave a
-    # truncated DB behind for the app to choke on
-    tmp = db_path.with_name(db_path.name + ".seed-tmp")
-    try:
-        shutil.copy2(seed_path, tmp)
-        os.replace(tmp, db_path)
-    except OSError:
-        tmp.unlink(missing_ok=True)
-        raise
-    return db_path

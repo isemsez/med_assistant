@@ -1,9 +1,9 @@
-# Fetch the pinned bge-m3 F16 GGUF (bge-pin.txt next to this file) into <repo>\models.
-# Idempotent: skips the download when the file already matches the pin hash.
-# The clickable entry is deploy\fetch_bge.bat, one level up.
+# Fetch the pinned bge-m3 F16 GGUF (bge-pin.txt next to this file) into
+# <repo>\engine\models. Idempotent: skips the download when the file already
+# matches the pin hash. Run by 1_setup.ps1 (the setup button deploy\1_setup.bat).
 #
-#   pwsh deploy/internal/fetch_bge.ps1            # -> models\bge-m3-f16.gguf
-#   pwsh deploy/internal/fetch_bge.ps1 -Force     # re-download even if present
+#   powershell -NoProfile -ExecutionPolicy Bypass -File deploy/internal/fetch_bge.ps1            # -> engine\models\bge-m3-f16.gguf
+#   powershell -NoProfile -ExecutionPolicy Bypass -File deploy/internal/fetch_bge.ps1 -Force     # re-download even if present
 [CmdletBinding()]
 param([switch]$Force)
 
@@ -18,7 +18,7 @@ try {
 
 # the technical files sit one level below the clickable wrappers in deploy\
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$Target = Join-Path $RepoRoot 'models\bge-m3-f16.gguf'
+$Target = Join-Path $RepoRoot 'engine\models\bge-m3-f16.gguf'
 
 $PinFile = Join-Path $PSScriptRoot 'bge-pin.txt'
 $pin = @{}
@@ -35,10 +35,10 @@ foreach ($k in 'url', 'sha256') {
 if ((Test-Path -LiteralPath $Target) -and -not $Force) {
     $hash = (Get-FileHash -LiteralPath $Target -Algorithm SHA256).Hash.ToLower()
     if ($hash -eq $pin['sha256']) {
-        Write-Host "models\bge-m3-f16.gguf already matches the pin - nothing to do."
+        Write-Host "engine\models\bge-m3-f16.gguf already matches the pin - nothing to do."
         exit 0
     }
-    Write-Warning 'existing models\bge-m3-f16.gguf does not match the pin - re-downloading.'
+    Write-Warning 'existing engine\models\bge-m3-f16.gguf does not match the pin - re-downloading.'
 }
 
 $TempRoot = Join-Path $env:TEMP 'kilo\med_assistant_bge'
@@ -59,5 +59,6 @@ if ($hash -ne $pin['sha256']) {
     throw "sha256 mismatch: got $hash, pin expects $($pin['sha256']). Deleted the bad download."
 }
 
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target) | Out-Null
 Move-Item -LiteralPath $Tmp -Destination $Target -Force
 Write-Host "Done: $Target"

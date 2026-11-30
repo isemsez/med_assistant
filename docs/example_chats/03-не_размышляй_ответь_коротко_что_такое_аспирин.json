@@ -1,0 +1,43 @@
+{
+ "title": "Не размышляй, ответь коротко!\nЧто такое аспирин?",
+ "created_at": "2026-10-16T19:26:39+00:00",
+ "updated_at": "2026-10-17T05:55:41+00:00",
+ "card_file": null,
+ "messages": [
+  {
+   "role": "user",
+   "content": "(Не размышляй, ответь коротко!)\nАспирин — это лекарство?",
+   "created_at": "2026-10-17T05:51:22+00:00",
+   "kind": "chat",
+   "drug_map": [
+    {
+     "trade": "Аспирин",
+     "inn": "ацетилсалициловая кислота",
+     "token": "аспирин",
+     "en": "ацетилсалициловая кислота (acetylsalicylic acid)"
+    }
+   ],
+   "reasoning": null,
+   "appendix": null
+  },
+  {
+   "role": "assistant",
+   "content": "Да, аспирин — это лекарство.\n\nМНН: ацетилсалициловая кислота (acetylsalicylic acid).",
+   "created_at": "2026-10-17T05:51:33+00:00",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": null,
+   "appendix": {
+    "status": "no_disease",
+    "diseases": [],
+    "dropped": [],
+    "by_disease": [],
+    "notes": [
+     "Заболеваний в ответе не найдено."
+    ],
+    "appendix_text": null,
+    "filtered_out": []
+   }
+  }
+ ]
+}

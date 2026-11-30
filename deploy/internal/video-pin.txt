@@ -1,0 +1,7 @@
+# The video presentation that ships at the root of the doctor's archive
+# (deploy\internal\README.txt names it). It is the asset of the GitHub release
+# v1.0.0; the zip build downloads it where the repo root has no copy and
+# checks sha256 + size before use.
+url=https://github.com/isemsez/med_assistant/releases/download/v1.0.0/med_assistant_presentation.mp4
+sha256=22c1da3a2a237390b4d91f0023c8bd198ecdb27eb79b3940145528b21cda6a84
+size=24068366

@@ -68,7 +68,10 @@ const REFRESH_MS = 30000;
 function healthDetail(name, c) {
   if (c.ok && name === "index")
     return `fresh=${c.fresh} · рекомендаций: ${c.docs_meta} · векторов: ${c.vectors}`;
-  if (c.ok && name === "corpus") return `${c.pdfs} PDF`;
+  // without local PDFs (a developer's checkout) every guideline link goes
+  // to the Ministry's site
+  if (c.ok && name === "corpus")
+    return c.pdfs ? `${c.pdfs} PDF` : "ссылки на сайт Минздрава";
   if (c.ok && name === "embed" && c.dim) return `dim=${c.dim}`;
   if (c.error) return c.error;
   if (c.note) return c.note;

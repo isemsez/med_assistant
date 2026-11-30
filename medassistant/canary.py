@@ -53,7 +53,8 @@ def health_phase():
             extra = (f" (fresh={check['fresh']}, docs={check.get('docs_meta')}, "
                      f"vectors={check.get('vectors')})")
         elif "pdfs" in check:
-            extra = f" ({check['pdfs']} pdfs)"
+            extra = (f" ({check['pdfs']} pdfs)" if check["pdfs"]
+                     else " (no local pdfs: guideline links go to the Ministry's site)")
         print(f"  {name:<10} {_fmt(check)}{extra}")
     return result["ok"]
 

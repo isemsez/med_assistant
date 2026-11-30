@@ -124,18 +124,27 @@ Empty after `EXTRACT_DENYLIST` counts as empty.
   view's position BEFORE the update (owner rule — checking after a tall
   block like the candidates list broke the follow there). Manual scroll up
   pauses it.
-- Example conversations: when no `sessions.sqlite` exists at web-app
-  startup (a fresh install), `store.seed_if_missing` copies
-  `data/sessions_seed.sqlite` over it, before the backup. Only when the DB
-  file is missing — extracting a zip over an installed copy never touches
-  the physician's chats, and a deleted example is not re-added. The seed is
-  built by `scripts/make_sessions_seed.py` from the dev DB (read-only) and
-  ships the conversations UNEDITED (owner decision: ship with faults — a
-  small model has its faults; no fixes to titles, timestamps, card pins or
-  pdf zones, only the row ids are renumbered). The build fails on a pdf or
-  card a conversation names but the tree lacks. The pair-verdict cache is
-  not shipped, so a fresh install shows the stored zones as they are — a
-  pdf grayed with 👎 on the dev machine ships attached.
+- Example conversations (owner decision: one readable source for both
+  roles): `docs/example_chats/` holds the six chats as one JSON file each,
+  UNEDITED from real turns (ship with faults — a small model has its faults;
+  no fixes to titles, timestamps, card pins or pdf zones, only the row ids
+  are renumbered). `deploy/internal/scripts/example_chats.py build` writes a
+  chat list from them: the setup button writes `data/sessions.sqlite` where
+  none exists (a developer's first start opens on the same chats the doctor
+  sees), the zip build writes the list the archive carries. `export` copies
+  chosen chats of a chat list into the folder — re-run it to change the
+  examples. Both refuse a guideline missing from the register or a card that
+  no longer exists. The pair-verdict cache is not shipped, so a fresh
+  install shows the stored zones as they are. The app itself never seeds
+  anything: an existing chat list is never touched and a deleted example is
+  not re-added.
+- Guideline pdf links follow the machine (owner decision): a PDF on disk
+  links to the local copy (`/data/pdf/`, served from `CLINREC_DIR`), a
+  missing one to the Ministry's address from the register (`url`); a pick
+  is never dropped for a missing file. Only the zip build downloads the
+  corpus — a developer's checkout has none. Stored turns (the example
+  chats, older rows) are relinked when read (`appendix.relink`); the stored
+  payload itself is never rewritten.
 
 ## Manual pdf queries (architecture.md §8)
 
@@ -169,20 +178,21 @@ with `messages.kind='pdf'`, which never enters the answerer history. Bare
 
 ```
 medassistant/              runtime package: config, llm, loopguard, prompts, abbr, gindex, pipeline, appendix, audit, store, health, stats, canary, regression, cards, cli, server/, launcher.py
-scripts/                   one-time setup tools: strip_vision_gguf.py, patch_gguf_kv.py, grls_to_sqlite.py, inn_to_en.py, make_sessions_seed.py
-models/                    medgemma1.5-4b-q4km-text-only.gguf (answerer + labeler, same GGUF, different Jinja template), bge-m3-f16.gguf (embeddings), answerer.jinja, labeler.jinja
 engine/llamacpp\           pinned llama.cpp Vulkan build (llama-server.exe + dlls; deploy/internal/llamacpp-pin.txt)
-deploy/                    only the clickables at the top: 1_bootstrap_runtime.bat, 2_build_deploy_zip.bat (python\ first, then the zip), fetch_llamacpp.bat, fetch_bge.bat; everything technical sits one level down in deploy/internal/ (the .ps1 scripts, cpython-pin.txt, requirements.txt (freeze-pinned), hide_coding_dirs.bat, README.txt that ships in the zip)
+engine/models\             medgemma1.5-4b-q4km-text-only.gguf (answerer + labeler, same GGUF, different Jinja template), bge-m3-f16.gguf (embeddings), answerer.jinja, labeler.jinja; the GGUFs are never in git, the setup button fetches both
+deploy/                    only the two clickables at the top: 1_setup.bat (prepares the project), 2_build_deploy_zip.bat (the doctor's archive); everything technical sits one level down in deploy/internal/: the .ps1 scripts, the pin files (cpython, llamacpp, bge, chat model, video), requirements.txt (freeze-pinned), scripts\ (example_chats.py, make_chat_model.py, inn_to_en.py), hide_coding_dirs.bat, not_ready.txt, README.txt that ships in the zip
+python\                    embedded CPython the whole project runs on (built by the setup button; never in git)
+docs/example_chats/        the six example conversations, one JSON file each: the source of every fresh chat list
 data/docs_meta.json        register metadata, 757 guidelines
-data/drugs.sqlite          ГРЛС register (scripts/grls_to_sqlite.py): trade name -> МНН grounding for the answerer; missing file = feature silently off. inn_en/inn_lat/inn_pair (written by scripts/inn_to_en.py) hold the English/Latin INNs and the pre-rendered bilingual МНН; the runtime reads inn_pair, never a side file
+data/drugs.sqlite          ГРЛС register: trade name -> МНН grounding for the answerer; a finished export kept in git, no rebuild script (owner decision). inn_en/inn_lat/inn_pair (written by deploy/internal/scripts/inn_to_en.py) hold the English/Latin INNs and the pre-rendered bilingual МНН; the runtime reads inn_pair, never a side file
 data/drug_aliases.yaml     owner-curated colloquial МНН aliases, tier 3 (fires only when the dict found nothing); owner truth, never auto-extended
-data/inn_gloss.yaml        owner-curated English glosses for МНН holes; folded into inn_pair at build time — re-run scripts/inn_to_en.py after editing
+data/inn_gloss.yaml        owner-curated English glosses for МНН holes; folded into inn_pair at build time — re-run deploy/internal/scripts/inn_to_en.py after editing
 data/inn_list_en-lat.txt   owner-prepared "english<TAB>latin" WHO INN pairing; the conversion source for inn_to_en.py, not loaded at runtime
-data/abbr2term.yaml        4,506 RU medical abbreviations (RuCCoD; NO LICENSE — internal use only, do not redistribute)
+data/abbr2term.yaml        4,506 RU medical abbreviations from the RuCCoD project (the file's header states the origin); in git and in the archive (owner decision)
 data/index/                built embedding index (vectors.npy + meta.json with a docs_meta freshness stamp)
+data/clinrec_minzdrav/     the 757 local guideline PDFs — optional: only the zip build downloads them, a checkout without them links to the Ministry's site
 data/patient_cards/        5 hand-made demo charts, attachable *.амбулаторная_карта.md — per-question answerer context, nothing is stored
-data/sessions.sqlite       persistent chat sessions
-data/sessions_seed.sqlite  example conversations, copied over sessions.sqlite on a fresh install
+data/sessions.sqlite       persistent chat sessions; on a fresh checkout the setup button writes the example chats into it
 data/select_cache.yaml     pair-verdict select cache — local runtime state, never in the deploy zip
 data/backups/              startup backups of sessions.sqlite (newest 5 kept)
 logs/                      audit.jsonl (one record per stage per turn), per-boot llama-<role>-<stamp>.*.log and web-<stamp>.*.log (5 boots kept)
@@ -190,45 +200,62 @@ tests/                     offline unit tests + goldens.jsonl (live regression)
 docs/architecture.md       the authoritative design
 ```
 
-## Setup
+## Setup (owner decisions: one button per role, nothing typed)
+
+Everything runs on `python\python.exe` by path and in the built-in Windows
+PowerShell 5.1 — no venv, no pwsh, no `python` on PATH, no settings file
+(environment variables override the defaults in `config.py`). Both buttons
+keep their window open and are safe to run again: what is already there is
+left alone. The first failure stops the run with a message.
 
 ```powershell
-python -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
-
-deploy\fetch_llamacpp.bat                   # 1. pinned llama.cpp (Vulkan x64) -> engine\llamacpp\
-deploy\fetch_bge.bat                        # 2. pinned bge-m3 F16 GGUF -> models\
-python -m medassistant.launcher --skip-web  # 3. llama-servers up (bge endpoint :8083)
-python -m medassistant build-index          #    build the embedding index
-python -m medassistant search --name "ХСН"  #    tool debug: abbr expansion + top-5
-deploy\1_bootstrap_runtime.bat              # 4. embeddable CPython -> python\
-deploy\2_build_deploy_zip.bat               # 5. the deploy zip (whitelist build)
+deploy\1_setup.bat             # prepares the project for development and for
+                               # running the app: python\, engine\ (llama.cpp
+                               # and both models), the example chats, the
+                               # search index. About 5 GB on a clean machine.
+start-stop.bat                 # runs the app (toggle)
+deploy\2_build_deploy_zip.bat  # the doctor's archive, ~5.5 GB: additionally
+                               # downloads the 757 guideline PDFs and the video
 ```
 
-The dev venv talks to llama-server (not Ollama). Rebuild the index after
-dropping in a refreshed `data/docs_meta.json`: its `docs_meta_sha1` is
-stamped in `data/index/meta.json`, and the deploy build fails on a mismatch.
-Target machine: extract `medassistant.zip` into a short path (e.g.
-`C:\med_assistant`; the archive's top folder is `med_assistant\`), then
-double-click `start-stop.bat`. No Docker, no internet, no prerequisites.
-The zip root also carries the video presentation
-(`med_assistant_presentation.mp4` at the repo root — a gitignored build
-input like the models; the build fails without it).
+- The setup button prepares or throws; `start-stop.bat` only starts and
+  stops — a missing part is named in one line, never downloaded.
+- The chat model is built from Ollama's pinned download by
+  `deploy/internal/scripts/make_chat_model.py`; the result's sha256 is
+  checked against `chat-model-pin.txt`, so a developer gets byte for byte
+  the model every regression row was made with.
+- The zip build needs the setup done and a SHORT checkout path: guideline
+  PDF names are long and the built-in PowerShell handles 259-character
+  paths (the script says so before downloading anything).
+- The runtime build finishes an unfinished `python\` in place, leaves a
+  complete one as is (`-Force` rebuilds), and takes packages from pypi.org
+  or, where it does not answer, from the first public mirror in the
+  script's list (`-IndexUrl` replaces it).
+- Target machine: extract `medassistant.zip` into a short path (e.g.
+  `C:\med_assistant`; the archive's top folder is `med_assistant\`), then
+  double-click `start-stop.bat`. No Docker, no internet, no prerequisites.
+  Nothing is designed for updating an installed copy: the doctor's README
+  (`deploy/internal/README.txt`) says to extract a new archive into a new
+  folder.
 
-Setup needs no thought on a new machine: the `.bat` wrappers run in the
-built-in Windows PowerShell with scripts allowed for that process only (a
-clean Windows has neither pwsh nor Python) and keep the window open. The
-runtime build finishes an unfinished `python\` in place, leaves a complete one
-as is (`-Force` rebuilds), and takes packages from pypi.org or, where it does
-not answer, from the first public mirror in the script's list (`-IndexUrl`
-replaces it). Only `2_build_deploy_zip.bat` needs pwsh 7.
+Typed commands, for development (the first is what `start-stop.bat` runs):
+
+```powershell
+.\python\python.exe -m medassistant.launcher            # toggle: start / stop
+.\python\python.exe -m unittest discover -s tests       # offline suite
+.\python\python.exe -m medassistant.launcher --build-index   # brings the index up to date
+.\python\python.exe -m medassistant search --name "ХСН"  # tool debug: abbr expansion + top-5
+```
+
+Rebuild the index after dropping in a refreshed `data/docs_meta.json` (the
+setup button, or `--build-index`, does it): its `docs_meta_sha1` is stamped
+in `data/index/meta.json`, and the zip build fails on a mismatch.
 
 ## Models
 
 `llama.cpp` (`llama-server`, Vulkan build pinned in `deploy/internal/llamacpp-pin.txt`)
 is the only supported backend (owner decision). Three processes, started by
-`python -m medassistant.launcher` or `start-stop.bat`; web app on 8866.
+`start-stop.bat` or `.\python\python.exe -m medassistant.launcher`; web app on 8866.
 
 - answerer :8081 — medgemma1.5-4b-q4km-text-only GGUF, `num_ctx 12288`
   (patient card + history + the `ANSWERER_MAX_TOKENS` budget), thinking ON,
@@ -246,28 +273,35 @@ is the only supported backend (owner decision). Three processes, started by
   overlap the next turn's stream, and on CPU both mmap the same GGUF (the
   second instance costs ≈ KV cache only).
 - Ollama is **dropped**. `llm.py` is pure OpenAI-compatible, so the
-  `*_BASE_URL`s in `.env` can still point at Ollama, but that path is
-  unsupported and undocumented. No `num_gpu` pins, no `OLLAMA_*` env vars,
+  `*_BASE_URL` environment variables can still point at Ollama, but that
+  path is unsupported and undocumented. No `num_gpu` pins, no `OLLAMA_*` env vars,
   no `setx`: the launcher picks GPU (dGPU-only, system-default layer
   offload) vs CPU (`-ngl 0`) from display-adapter registry names, with
   `--force-cpu`/`--force-gpu` overrides.
-- The chat model is MedGemma 1.5 4B Q4_K_M with the vision tower stripped
-  (`scripts/strip_vision_gguf.py`); `scripts/patch_gguf_kv.py` adds metadata
-  keys a newer llama.cpp requires.
+- The chat model is MedGemma 1.5 4B Q4_K_M. `fetch_chat_model.ps1` downloads
+  Ollama's `medgemma1.5` 4b blob pinned by digest (`chat-model-pin.txt`,
+  never by tag) and `deploy/internal/scripts/make_chat_model.py` makes the
+  shipped file in one pass: it drops the vision tower (the pinned llama.cpp
+  refuses a file whose tensors are not all the language model's), adds
+  `gemma3.attention.layer_norm_rms_epsilon` and renames word-list entries
+  100/101 back to `<think>`/`</think>` (the library replaced them with the
+  stock "unused" names; the templates and every regression row were made
+  with `<think>`/`</think>`).
 - The stack is sized for 4B on an ordinary laptop (owner decision; the 27B
-  tier was pivoted away from). A 27B tier is a `CANDIDATE_*` swap in `.env`.
+  tier was pivoted away from). A 27B tier is a `CANDIDATE_*` swap in the
+  environment.
 
 ## Run
 
 ```powershell
-python -m medassistant.launcher                 # toggle: start all / stop all
-python -m medassistant.launcher --skip-canary   # CLI full start: no offer
-python -m medassistant.launcher --skip-web      # llama-servers only
-python -m medassistant.launcher --foreground    # web app in this console
+.\python\python.exe -m medassistant.launcher                 # toggle: start all / stop all
+.\python\python.exe -m medassistant.launcher --skip-canary   # CLI full start: no offer
+.\python\python.exe -m medassistant.launcher --skip-web      # llama-servers only
+.\python\python.exe -m medassistant.launcher --foreground    # web app in this console
                                                 # (Ctrl+C stops only the web)
-python -m medassistant.launcher --canary        # force the startup canary
-python -m medassistant.launcher --force-cpu     # -ngl 0 regardless of GPU
-python -m medassistant.launcher --force-gpu     # system-default layers
+.\python\python.exe -m medassistant.launcher --canary        # force the startup canary
+.\python\python.exe -m medassistant.launcher --force-cpu     # -ngl 0 regardless of GPU
+.\python\python.exe -m medassistant.launcher --force-gpu     # system-default layers
 start-stop.bat                                  # target machine (short path)
 ```
 
@@ -277,6 +311,13 @@ it, timeout skips); a smooth run closes the console after a short linger
 (10 s after a start, 2 s after a stop), while any failure keeps the window
 open until a key is pressed (no auto-close on error). ANY argument is a
 deliberate CLI run: no offer, no linger. No PowerShell in the shipped path.
+Console lines are Russian (owner decision): the console is read by the
+doctor. Not ready (owner decision): the launcher names the first missing
+part in ONE line that says where the setup lives — `deploy\1_setup.bat` in
+a checkout, extracting the archive again in an extracted one — and exits.
+`--build-index` is the setup button's last step: it brings the embedding
+index up to date and exits, using an embedding server that is already up
+and stopping only one it started itself.
 
 The canary runs before the web app (~40 s; it also warms the models); on
 failure the stack still comes up and the launcher exits 1. Once the web port
@@ -285,16 +326,16 @@ everything windowless with per-boot logs (5 boots kept). Web app alone, when
 the backends are already up (port 8866 avoids common Docker binds):
 
 ```powershell
-uvicorn medassistant.server:app --host 127.0.0.1 --port 8866
+.\python\python.exe -m uvicorn medassistant.server:app --host 127.0.0.1 --port 8866
 ```
 
 CLI (same pipeline, no GUI):
 
 ```powershell
-python -m medassistant ask --question "Какие критерии диагностики ХСН?" --save
-python -m medassistant ask --question "pdf ХСН"            # manual pdf query (no answerer)
-python -m medassistant ask --question "Что с одышкой?" --card Иванова_МП.амбулаторная_карта.md
-python -m medassistant ask --answer-file answers.jsonl
+.\python\python.exe -m medassistant ask --question "Какие критерии диагностики ХСН?" --save
+.\python\python.exe -m medassistant ask --question "pdf ХСН"            # manual pdf query (no answerer)
+.\python\python.exe -m medassistant ask --question "Что с одышкой?" --card Иванова_МП.амбулаторная_карта.md
+.\python\python.exe -m medassistant ask --answer-file answers.jsonl
 ```
 
 Answer-file rows: `{"question", "raw_answer"}` (live labeler + search) or with
@@ -304,17 +345,19 @@ Answer-file rows: `{"question", "raw_answer"}` (live labeler + search) or with
 ## Observability (owner decision: laptop-only, built in)
 
 - `GET /api/health` — answerer/labeler/embed endpoints, index freshness vs
-  `docs_meta.json`, PDF corpus; cached 30 s (`HEALTH_CACHE_S`).
+  `docs_meta.json`, the count of local guideline PDFs (never an error:
+  without them every pdf link goes to the Ministry's site); cached 30 s
+  (`HEALTH_CACHE_S`).
 - `http://127.0.0.1:8866/admin` — health, usage/error counters and stage
   latency from `logs/audit.jsonl` (`GET /api/stats?days=N`); auto-refresh
   30 s, no auth — localhost only.
-- `python -m medassistant canary` (`--no-e2e` for the fast checks) — health
+- `.\python\python.exe -m medassistant canary` (`--no-e2e` for the fast checks) — health
   checks plus one E2E question through the real pipeline; exit 1 on failure.
   E2E pick check: labeler 1 follows the ANSWER and the temp-0 answerer
   sometimes answers about the question's other disease, so the E2E accepts
   a pick whose guideline title matches the extracted disease (the expected
   guideline check runs first, strictly).
-- `python -m medassistant regression` — `tests/goldens.jsonl` against live
+- `.\python\python.exe -m medassistant regression` — `tests/goldens.jsonl` against live
   endpoints: deterministic search-tier rows (disease → expected top-1) and
   full-tier rows (question → whole pipeline, tolerant name matching,
   throwaway audit; minutes per question on CPU). `--tier search` runs only
@@ -338,11 +381,11 @@ Answer-file rows: `{"question", "raw_answer"}` (live labeler + search) or with
 ## Tests
 
 ```powershell
-python -m unittest discover -s tests    # offline, no endpoints needed
+.\python\python.exe -m unittest discover -s tests    # offline, no endpoints needed
 ```
 
-Pre-ship checklist: the offline suite, then `python -m medassistant canary`,
-then `python -m medassistant regression` (both live, minutes on CPU).
+Pre-ship checklist: the offline suite, then `.\python\python.exe -m medassistant canary`,
+then `.\python\python.exe -m medassistant regression` (both live, minutes on CPU).
 
 ## Notes
 
@@ -355,7 +398,7 @@ then `python -m medassistant regression` (both live, minutes on CPU).
   `frequency_penalty` (`LOOP_RETRY_FREQ_PENALTY`) plus per-request `dry_*`
   sampler params via `chat_stream` (`LOOP_RETRY_DRY_*`,
   `pipeline._retry_dry`, 0 = off); `LOOP_*` is the only loop knob family in
-  `.env`.
+  the environment.
   Scattered recurring phrases are NOT loops: an anywhere-in-window detector
   falsely aborted a healthy card-example enumeration.
   - DRY penalizes a token for extending an already-seen sequence as a logit

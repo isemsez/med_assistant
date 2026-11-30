@@ -1,8 +1,9 @@
 """Abbreviation expansion for guideline-search queries (architecture.md §3[3]).
 
-`data/abbr2term.yaml` (copied from the RuCCoD project — NO LICENSE there:
-internal on-premise use only, do not redistribute) is a flat `АББР: термин`
-map. Expansions ADD query variants, never replace the original name.
+`data/abbr2term.yaml` (the abbreviation list of the RuCCoD project; the
+file's header comment states the origin) is a flat `АББР: термин` map,
+tracked in git and shipped in the archive (owner decision). Expansions ADD
+query variants, never replace the original name.
 """
 
 import re

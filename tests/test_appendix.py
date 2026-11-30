@@ -52,13 +52,28 @@ class TestResolvePicks(unittest.TestCase):
     def test_empty(self):
         self.assertEqual(appendix.resolve_picks([], DOCS), [])
 
-    def test_dir_adds_path_and_drops_missing_files(self):
+    def test_dir_adds_path_or_the_register_link(self):
+        # the link follows the machine: a PDF on disk is served locally, a
+        # missing one links to the Ministry's copy (owner decision: a
+        # developer's checkout does not download the corpus)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "2_1_ХСН.pdf").write_bytes(b"")
-            picks = appendix.resolve_picks(["2_1", "1_1"], DOCS, root)
-            self.assertEqual([p["code_version"] for p in picks], ["2_1"])
-            self.assertEqual(picks[0]["path"], str(root / "2_1_ХСН.pdf"))
+            found, missing = appendix.resolve_picks(["2_1", "1_1"], DOCS, root)
+            self.assertEqual(found["path"], str(root / "2_1_ХСН.pdf"))
+            self.assertEqual(found["url"],
+                             "/data/pdf/" + quote("2_1_ХСН.pdf"))
+            self.assertEqual(missing["url"], "https://x/1")
+            self.assertNotIn("path", missing)
+            self.assertEqual(missing["name"], "Грипп")
+
+    def test_nothing_to_link_to_is_dropped(self):
+        docs = {"9_1": {"name": "Без ссылки", "url": "", "file": "9_1.pdf"}}
+        self.assertEqual(appendix.resolve_picks(["9_1"], docs, Path("nowhere")), [])
+        # without a corpus folder there is no disk access: the local link shape
+        self.assertEqual(appendix.resolve_picks(["9_1"], docs),
+                         [{"code_version": "9_1", "name": "9_1",
+                           "url": "/data/pdf/9_1.pdf"}])
 
     def test_age_rides_on_the_pick(self):
         # same-NAME adult/pediatric register pairs (owner catch) — the
@@ -67,6 +82,42 @@ class TestResolvePicks(unittest.TestCase):
         kids = appendix.resolve_picks(["5_1"], DOCS)[0]
         self.assertEqual(kids["age"], "Дети")
         self.assertNotIn("age", appendix.resolve_picks(["2_1"], DOCS)[0])
+
+
+class TestRelink(unittest.TestCase):
+    """A stored appendix is relinked for the machine that reads it: the
+    example chats and older turns carry the links of where they were made."""
+
+    def _payload(self):
+        return {
+            "by_disease": [{"disease": "грипп", "picks": [
+                {"code_version": "1_1", "name": "Грипп", "url": "/data/pdf/old",
+                 "path": r"D:\elsewhere\1_1_Грипп.pdf"}]}],
+            "filtered_out": [
+                {"code_version": "2_1", "name": "ХСН", "url": "/data/pdf/old2"},
+                {"code_version": "ghost", "name": "ghost", "url": "/data/pdf/g"}],
+        }
+
+    def test_pdf_on_disk_links_locally(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "1_1_Грипп.pdf").write_bytes(b"")
+            (Path(tmp) / "2_1_ХСН.pdf").write_bytes(b"")
+            p = appendix.relink(self._payload(), DOCS, tmp)
+        pick = p["by_disease"][0]["picks"][0]
+        self.assertEqual(pick["url"], "/data/pdf/" + quote("1_1_Грипп.pdf"))
+        self.assertEqual(pick["path"], str(Path(tmp) / "1_1_Грипп.pdf"))
+        self.assertEqual(p["filtered_out"][0]["url"],
+                         "/data/pdf/" + quote("2_1_ХСН.pdf"))
+
+    def test_pdf_missing_links_to_the_register(self):
+        p = appendix.relink(self._payload(), DOCS, Path("nowhere"))
+        pick = p["by_disease"][0]["picks"][0]
+        self.assertEqual(pick["url"], "https://x/1")
+        self.assertNotIn("path", pick, "a path of another machine must not survive")
+        self.assertEqual(pick["name"], "Грипп", "names stay as stored")
+        self.assertEqual(p["filtered_out"][0]["url"], "https://x/2")
+        # a row the register does not know is left exactly as stored
+        self.assertEqual(p["filtered_out"][1]["url"], "/data/pdf/g")
 
 
 class TestRenderAppendix(unittest.TestCase):

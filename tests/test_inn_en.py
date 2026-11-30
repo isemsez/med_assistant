@@ -1,4 +1,4 @@
-"""Offline tests for scripts/inn_to_en.py (RU МНН -> EN INN converter and
+"""Offline tests for deploy/internal/scripts/inn_to_en.py (RU МНН -> EN INN converter and
 its drugs.sqlite inn_en/inn_lat columns)."""
 
 import sqlite3
@@ -7,7 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]
+                      / "deploy" / "internal" / "scripts"))
 from inn_to_en import (InnConverter, apply_db, build,  # noqa: E402
                        parse_pairs)
 

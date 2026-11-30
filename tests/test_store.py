@@ -252,73 +252,6 @@ class TestDocsMeta(unittest.TestCase):
             self.assertTrue(meta["url"].startswith("https://"))
 
 
-class TestShippedSeed(unittest.TestCase):
-    """data/sessions_seed.sqlite ships inside every deploy zip and becomes
-    the sessions DB of a fresh install: it must open as one self-contained
-    file, and every pdf link and card it names must resolve. Its content is
-    copied unedited from real turns (owner decision), so nothing here judges
-    what the conversations say."""
-
-    def test_real_seed(self):
-        import json
-        import re
-        import sqlite3
-        from urllib.parse import unquote
-
-        from medassistant import config
-
-        seed = config.SESSIONS_SEED_DB
-        if not seed.is_file():
-            self.skipTest("sessions_seed.sqlite not present")
-        docs = config.load_docs_meta()
-        # the PDF corpus is a local asset, never in git (a fresh checkout has
-        # an empty folder at most): the disk is checked only where a corpus is
-        corpus = any(config.CLINREC_DIR.glob("*.pdf"))
-        conn = sqlite3.connect(f"file:{seed.as_posix()}?mode=ro", uri=True)
-        conn.row_factory = sqlite3.Row
-        try:
-            self.assertEqual(
-                conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
-            self.assertEqual(
-                conn.execute("PRAGMA journal_mode").fetchone()[0], "delete",
-                "one self-contained file: the app copies it as-is")
-            sessions = conn.execute("SELECT * FROM sessions ORDER BY id").fetchall()
-            self.assertGreaterEqual(len(sessions), 1)
-            self.assertEqual([s["id"] for s in sessions],
-                             list(range(1, len(sessions) + 1)),
-                             "sessions are renumbered from 1")
-            # the app's current timestamp and the legacy ISO-UTC one: the
-            # chat list slices both to «YYYY/MM/DD-HH:MM» / «YYYY-MM-DD HH:MM»
-            ts = re.compile(r"^\d{4}/\d{2}/\d{2}-\d{2}:\d{2}:\d{2}$"
-                            r"|^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$")
-            for s in sessions:
-                msgs = conn.execute(
-                    "SELECT * FROM messages WHERE session_id=? ORDER BY id",
-                    (s["id"],)).fetchall()
-                self.assertGreaterEqual(len(msgs), 2)
-                self.assertEqual(msgs[0]["role"], "user")
-                for t in [s["created_at"], s["updated_at"]] + [m["created_at"] for m in msgs]:
-                    self.assertIsNotNone(ts.match(t), f"odd timestamp {t!r}")
-                if s["card_file"]:
-                    self.assertTrue((config.CARD_DIR / s["card_file"]).is_file(),
-                                    s["card_file"])
-                for m in msgs:
-                    if not m["appendix_json"]:
-                        continue
-                    a = json.loads(m["appendix_json"])
-                    rows = ([p for g in a["by_disease"] for p in g["picks"]]
-                            + a["filtered_out"])
-                    for r in rows:
-                        meta = docs[r["code_version"]]
-                        self.assertEqual(unquote(r["url"]), "/data/pdf/" + meta["file"])
-                        if corpus:
-                            self.assertTrue(
-                                (config.CLINREC_DIR / meta["file"]).is_file(),
-                                r["code_version"])
-        finally:
-            conn.close()
-
-
 class TestBackup(unittest.TestCase):
     def test_backup_copies_and_prunes(self):
         import time
@@ -345,57 +278,6 @@ class TestBackup(unittest.TestCase):
         from medassistant import store as store_mod
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(store_mod.backup(Path(tmp) / "nope.db"))
-
-
-class TestSeed(unittest.TestCase):
-    def _make_seed(self, tmp):
-        """A seed file: one session, one question."""
-        seed = Path(tmp) / "seed.sqlite"
-        s = Store(seed)
-        sid = s.new_session_titled("пример вопроса")
-        s.add_message(sid, "user", "пример вопроса")
-        s.close()
-        return seed, sid
-
-    def test_seed_copies_when_db_missing(self):
-        from medassistant import store as store_mod
-        with tempfile.TemporaryDirectory() as tmp:
-            seed, sid = self._make_seed(tmp)
-            db = Path(tmp) / "data" / "sessions.sqlite"
-            self.assertEqual(store_mod.seed_if_missing(db, seed), db)
-            s = Store(db)
-            self.assertEqual([x["id"] for x in s.list_sessions()], [sid])
-            self.assertEqual(s.get_messages(sid)[0]["content"], "пример вопроса")
-            # the examples are ordinary chats: the doctor's first session
-            # continues after them
-            self.assertGreater(s.create_session("вопрос врача"), sid)
-            s.close()
-            self.assertEqual([p.name for p in db.parent.iterdir()],
-                             ["sessions.sqlite"], "no temp file is left behind")
-
-    def test_seed_never_overwrites_existing_db(self):
-        # the copy runs only when the DB file is missing: extracting a zip
-        # over an installed copy leaves the physician's conversations alone
-        from medassistant import store as store_mod
-        with tempfile.TemporaryDirectory() as tmp:
-            seed, _ = self._make_seed(tmp)
-            db = Path(tmp) / "sessions.sqlite"
-            s = Store(db)
-            own = s.create_session("вопрос врача")
-            s.close()
-            self.assertIsNone(store_mod.seed_if_missing(db, seed))
-            s = Store(db)
-            self.assertEqual([x["id"] for x in s.list_sessions()], [own])
-            s.close()
-
-    def test_seed_missing_seed_file(self):
-        # a checkout without the seed starts empty, as before
-        from medassistant import store as store_mod
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Path(tmp) / "sessions.sqlite"
-            self.assertIsNone(
-                store_mod.seed_if_missing(db, Path(tmp) / "nope.sqlite"))
-            self.assertFalse(db.exists())
 
 
 if __name__ == "__main__":

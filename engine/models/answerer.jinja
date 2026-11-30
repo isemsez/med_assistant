@@ -19,7 +19,7 @@
 
    Every emitted byte lives inside the string concatenations - the file's own
    newlines are all trimmed away, so the render cannot drift with reformatting.
-   Launch: llama-server --chat-template-file models/answerer.jinja
+   Launch: llama-server --chat-template-file engine/models/answerer.jinja
            --reasoning-format deepseek --alias medgemma-answerer -c 12288 #}
 {%- set sys = '' -%}
 {%- if messages[0]['role'] == 'system' -%}

@@ -1,9 +1,17 @@
 """Toggle launcher for the whole assistant stack: three llama-server
 processes (answerer :8081, labeler :8082, embeddings :8083) and the web app
 (uvicorn, :8866, background by default). Pure-Python port of the former
-start_chat.ps1 — no PowerShell in the shipped entry path — and runs
-identically on the dev venv and the embedded python (stdlib-only: the
-embedded runtime has no pip).
+start_chat.ps1 — no PowerShell in the shipped entry path — and runs on the
+embedded python with nothing but the standard library.
+
+CONSOLE LINES are Russian (owner decision): the console is read by the
+doctor, and the same file ships to the developer.
+
+NOT READY (owner decision): start-stop.bat only starts and stops, it never
+downloads or prepares anything. When a part of the app is missing the
+launcher names it in ONE line that says where the setup lives — a checkout
+has the setup button (deploy\1_setup.bat), an extracted archive can only be
+extracted again — and exits.
 
 TOGGLE: if ANY managed port is up, re-running STOPS every managed
 component; if all are down, it starts them all.
@@ -16,6 +24,8 @@ component; if all are down, it starts them all.
   python -m medassistant.launcher --canary        # force the startup canary
   python -m medassistant.launcher --force-cpu     # -ngl 0 regardless of GPU
   python -m medassistant.launcher --force-gpu     # system default layers
+  python -m medassistant.launcher --build-index   # setup step: bring the
+                                                  # embedding index up to date
 
 Launch modes (owner decision): BARE (no arguments) = hand-clicked: a 4 s
 canary offer appears after the backends start (any key runs it, timeout
@@ -53,10 +63,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = ROOT / "logs"
 ENGINE = ROOT / "engine" / "llamacpp" / "llama-server.exe"
-GGUF = ROOT / "models" / "medgemma1.5-4b-q4km-text-only.gguf"
-BGE_GGUF = ROOT / "models" / "bge-m3-f16.gguf"
-ANSWERER_TEMPLATE = ROOT / "models" / "answerer.jinja"
-LABELER_TEMPLATE = ROOT / "models" / "labeler.jinja"
+MODELS = ROOT / "engine" / "models"
+GGUF = MODELS / "medgemma1.5-4b-q4km-text-only.gguf"
+BGE_GGUF = MODELS / "bge-m3-f16.gguf"
+ANSWERER_TEMPLATE = MODELS / "answerer.jinja"
+LABELER_TEMPLATE = MODELS / "labeler.jinja"
 
 WEB_PORT = 8866
 # (role, port) for the llama-server trio; the web app is managed separately
@@ -84,7 +95,7 @@ def _say(msg):
 
 
 def _warn(msg):
-    print(f"WARNING: {msg}", file=sys.stderr, flush=True)
+    print(f"Внимание: {msg}", file=sys.stderr, flush=True)
 
 
 # --- console helpers (BARE-run UX) ------------------------------------------
@@ -100,7 +111,7 @@ def _key_pressed():
     return False
 
 
-def _wait_for_key(prompt="ERROR - press ANY KEY to close..."):
+def _wait_for_key(prompt="ОШИБКА — нажмите любую клавишу, чтобы закрыть окно…"):
     print()
     _say(prompt)
     try:
@@ -112,13 +123,13 @@ def _wait_for_key(prompt="ERROR - press ANY KEY to close..."):
         time.sleep(60)  # non-interactive console: bounded linger
 
 
-def _countdown(seconds, label="closing"):
+def _countdown(seconds, label="закрытие"):
     deadline = time.monotonic() + seconds
     while True:
         left = int(round(deadline - time.monotonic()))
         if left <= 0:
             break
-        print(f"\r  {label} in {left}s...   ", end="", flush=True)
+        print(f"\r  {label} через {left} с…   ", end="", flush=True)
         time.sleep(0.2)
     print("\r" + " " * 40 + "\r", end="", flush=True)
 
@@ -143,7 +154,7 @@ def request_canary(seconds=4):
     """BARE-run only: brief opt-in window — any key runs the canary, timeout
     (or a non-interactive console) skips it."""
     print()
-    _say("canary: press ANY KEY to run.")
+    _say("Проверка при запуске: нажмите любую клавишу, чтобы выполнить её.")
     print()
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -152,9 +163,9 @@ def request_canary(seconds=4):
             print("\r" + " " * 40 + "\r", end="", flush=True)
             return True
         left = int(round(deadline - time.monotonic()))
-        print(f"\r  skipping in {left}s...   ", end="", flush=True)
+        print(f"\r  будет пропущена через {left} с…   ", end="", flush=True)
         time.sleep(0.2)
-    print("\r  canary skipped                         ")
+    print("\r  проверка пропущена                         ")
     print()
     return False
 
@@ -209,7 +220,7 @@ def _listeners():
                              capture_output=True, text=True,
                              timeout=30).stdout
     except (OSError, subprocess.SubprocessError) as e:
-        _warn(f"netstat failed ({e}); port ownership checks degraded")
+        _warn(f"netstat не удался ({e}); проверка владельцев портов ограничена")
         return {}, {}
     by_pid, by_port = {}, {}
     for line in out.splitlines():
@@ -265,7 +276,7 @@ def sweep_orphans():
         pid = int(parts[1])
         if pid not in healthy:
             _kill(pid)
-            _say(f"  swept orphaned llama-server pid {pid} (no managed port)")
+            _say(f"  завершён осиротевший процесс llama-server, pid {pid}")
 
 
 def stop_by_port(port, label, expect_images):
@@ -274,16 +285,16 @@ def stop_by_port(port, label, expect_images):
     _, by_port = _listeners()
     pids = by_port.get(port, set())
     if not pids:
-        _say(f"  {label} :{port} already down")
+        _say(f"  {label} :{port} уже остановлен")
         return
     for pid in pids:
         name = _image_name(pid)
         if name and name.lower() in expect_images:
             _kill(pid)
-            _say(f"  stopped {name} pid {pid} ({label}, :{port})")
+            _say(f"  остановлен {name}, pid {pid} ({label}, :{port})")
         else:
-            _warn(f"  :{port} is held by {name or 'an unknown process'} "
-                  f"pid {pid} (not {'/'.join(expect_images)}) — left alone")
+            _warn(f"  порт :{port} занят процессом {name or 'неизвестным'} "
+                  f"(pid {pid}), не {'/'.join(expect_images)} — его не трогаем")
 
 
 # --- GPU decision ------------------------------------------------------------
@@ -340,12 +351,12 @@ def decide_backend(force_cpu=False, force_gpu=False):
     discrete = [n for n in names if is_discrete_gpu(n)]
     backend = "gpu" if discrete else "cpu"
     if names:
-        _say(f"display adapters: {', '.join(names)}")
-        _say(f"backend: {backend}"
-             + (f" (dGPU: {', '.join(discrete)})" if discrete else
-                " (no discrete GPU found - iGPU-only or none)"))
+        _say(f"Видеоадаптеры: {', '.join(names)}")
+        _say(f"Режим: {backend}"
+             + (f" (дискретная карта: {', '.join(discrete)})" if discrete else
+                " (дискретной карты нет: встроенная или отсутствует)"))
     else:
-        _say("backend: cpu (no display adapters found)")
+        _say("Режим: cpu (видеоадаптеры не найдены)")
     print()
     return backend
 
@@ -427,12 +438,12 @@ def start_servers(backend, stamp, quit):
     pending = {}
     for role, port in SERVERS:
         if port_open(port):
-            _say(f"llama-server {role} :{port} already up")
+            _say(f"llama-server {role} :{port} уже запущен")
             continue
         cmd = server_cmd(role, port, backend)
         pid = start_detached(cmd, boot_log(f"llama-{role}", stamp, "out"),
                              boot_log(f"llama-{role}", stamp, "err"), ROOT)
-        _say(f"llama-server {role:<9} :{port} starting (pid {pid})")
+        _say(f"llama-server {role:<9} :{port} запускается (pid {pid})")
         spawned[port] = pid
         pending[port] = [role, "port", time.monotonic() + 180]
 
@@ -449,14 +460,13 @@ def start_servers(backend, stamp, quit):
                 if port_open(port):
                     pending[port] = [role, "ready", now + 180]
                 elif now > deadline:
-                    abort(f"port {port} ({role}) did not open within 180s")
+                    abort(f"порт {port} ({role}) не открылся за 180 с")
             elif model_ready(port):
                 del pending[port]
                 prune_boot_logs(f"llama-{role}")
-                _say(f"llama-server {role:<9} :{port} up")
+                _say(f"llama-server {role:<9} :{port} готов")
             elif now > deadline:
-                abort(f"port {port} ({role}) model did not become ready "
-                      f"within 180s (/health never 200)")
+                abort(f"порт {port} ({role}): модель не загрузилась за 180 с")
         if pending:
             time.sleep(0.5)
 
@@ -465,7 +475,7 @@ def start_web(stamp, quit, foreground=False):
     cmd = [sys.executable, "-m", "uvicorn", "medassistant.server:app",
            "--host", "127.0.0.1", "--port", str(WEB_PORT)]
     if foreground:
-        _say("web app in foreground (Ctrl+C stops only the web app)")
+        _say("веб-приложение в этом окне (Ctrl+C останавливает только его)")
         url = f"http://127.0.0.1:{WEB_PORT}"
 
         def open_when_up():
@@ -478,17 +488,17 @@ def start_web(stamp, quit, foreground=False):
     pid = start_detached(cmd, boot_log("web", stamp, "out"),
                          boot_log("web", stamp, "err"), ROOT)
     if not wait_port(WEB_PORT, timeout=60):
-        _warn(f"web port {WEB_PORT} did not open within 60s")
+        _warn(f"веб-порт {WEB_PORT} не открылся за 60 с")
         _kill(pid)
         quit(1)
     prune_boot_logs("web")
     webbrowser.open(f"http://127.0.0.1:{WEB_PORT}")
-    _say(f"web app started -> http://127.0.0.1:{WEB_PORT} "
-         f"(opened in the default browser; logs: logs\\web-{stamp}.*.log)")
+    _say(f"веб-приложение запущено: http://127.0.0.1:{WEB_PORT} "
+         f"(открыто в браузере; журнал: logs\\web-{stamp}.*.log)")
 
 
 def stop_all(skip_web, quit):
-    _say("Stopping assistant:")
+    _say("Останавливаю ассистент:")
     print()
     targets = [(label, port) for label, port in
                [(f"llama-server {role}", port) for role, port in SERVERS]
@@ -500,36 +510,89 @@ def stop_all(skip_web, quit):
     sweep_orphans()
     for _, port in targets:
         if not wait_port_closed(port):
-            _warn(f"  :{port} still open after stopping")
+            _warn(f"  порт :{port} всё ещё открыт после остановки")
     print()
     quit(0, 2.0)
 
 
 # --- preflight ---------------------------------------------------------------
 
-def preflight(quit):
-    if not ENGINE.is_file():
-        _warn(f"llama-server.exe not found: {ENGINE} "
-              f"(run: deploy\\fetch_llamacpp.bat)")
-        quit(1)
-    if not GGUF.is_file() or not BGE_GGUF.is_file():
-        _warn(f"model GGUFs missing under {ROOT / 'models'} "
-              f"(run: deploy\\fetch_bge.bat)")
-        quit(1)
-    if not (ROOT / ".env").is_file():
-        _warn(".env missing — copy .env.example to .env")
+def _shown(path):
+    """A path as seen from the app folder; the whole path when it lies outside."""
+    try:
+        return path.relative_to(ROOT)
+    except ValueError:
+        return path
+
+
+def preflight(quit, need_index=True):
+    """Every part the app needs must be in place; the first one missing is
+    named in ONE line that also says where the setup lives (owner decision:
+    start-stop.bat only starts and stops). The index step of the setup
+    button runs without the last part: it is what builds it."""
+    parts = [ENGINE, GGUF, BGE_GGUF, ANSWERER_TEMPLATE, LABELER_TEMPLATE]
+    if need_index:
+        parts.append(ROOT / "data" / "index" / "meta.json")
+    for path in parts:
+        if not path.is_file():
+            setup = ROOT / "deploy" / "1_setup.bat"
+            how = ("Запустите deploy\\1_setup.bat в папке проекта."
+                   if setup.is_file()
+                   else "Распакуйте medassistant.zip заново.")
+            _say(f"Программа не готова: не найден файл {_shown(path)}. {how}")
+            quit(1)
     try:
         probe = ROOT / ".launcher-write-test"
         probe.write_text("x", encoding="utf-8")
         probe.unlink()
     except OSError as e:
-        _warn(f"folder is not writable ({e}); extract the app to a "
-              f"user-writable path outside Program Files")
+        _warn(f"папка приложения недоступна для записи ({e}); распакуйте "
+              f"приложение в папку, доступную пользователю, вне Program Files")
         quit(1)
     s = str(ROOT).lower()
     if "program files" in s or s.startswith("c:\\windows"):
-        _warn("the app folder is under Program Files/Windows — model caches "
-              "and session data may fail; prefer a short path like C:\\medassistant")
+        _warn("приложение лежит в Program Files или в папке Windows — данные "
+              "могут не сохраняться; лучше короткий путь вроде C:\\medassistant")
+
+
+def build_index(quit, backend, stamp):
+    """Setup step: bring the embedding index up to date. An embedding server
+    that is already up is used and left running; one started here is stopped
+    afterwards, so a running stack is never touched."""
+    from . import config, gindex, health
+    state = health.check_index()
+    if state.get("ok"):
+        _say(f"индекс актуален: {state['docs_meta']} руководств, "
+             f"{state['vectors']} векторов")
+        return
+    role, port = "embed", dict(SERVERS)["embed"]
+    pid = None
+    if port_open(port):
+        if not model_ready(port):
+            _warn(f"порт :{port} занят, но модель не отвечает — индекс не построен")
+            quit(1)
+        _say(f"llama-server {role} :{port} уже запущен — используется он")
+    else:
+        pid = start_detached(server_cmd(role, port, backend),
+                             boot_log(f"llama-{role}", stamp, "out"),
+                             boot_log(f"llama-{role}", stamp, "err"), ROOT)
+        _say(f"llama-server {role:<9} :{port} запускается (pid {pid})")
+        deadline = time.monotonic() + 180
+        while not model_ready(port):
+            if time.monotonic() > deadline:
+                _kill(pid)
+                _warn(f"порт :{port}: модель не загрузилась за 180 с — индекс "
+                      f"не построен")
+                quit(1)
+            time.sleep(0.5)
+        _say(f"llama-server {role:<9} :{port} готов")
+    try:
+        n_docs, n_rows = gindex.build_index(config.load_docs_meta(),
+                                            config.EMBED, config.INDEX_DIR)
+        _say(f"индекс построен: {n_docs} руководств, {n_rows} векторов")
+    finally:
+        if pid is not None:
+            _kill(pid)
 
 
 # --- main --------------------------------------------------------------------
@@ -552,20 +615,30 @@ def main(argv=None):
                    help="-ngl 0 regardless of detected GPUs")
     p.add_argument("--force-gpu", action="store_true",
                    help="system-default layer offload regardless")
+    p.add_argument("--build-index", action="store_true",
+                   help="setup step: bring the embedding index up to date and exit")
     args = p.parse_args(argv)
+
+    # Cyrillic console lines must not depend on the machine's code page
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
 
     quit = make_quit(bare)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    preflight(quit)
+    preflight(quit, need_index=not args.build_index)
+
+    if args.build_index:
+        build_index(quit, decide_backend(args.force_cpu, args.force_gpu), stamp)
+        quit(0)
 
     # toggle: anything managed up -> stop everything managed
     up = [port for port in MANAGED_PORTS if port_open(port)]
     if up:
         if args.foreground:
-            _warn("--foreground applies only to starting; stopping instead.")
+            _warn("--foreground действует только при запуске; выполняется остановка.")
         stop_all(args.skip_web, quit)
 
-    _say("Starting assistant:")
+    _say("Запускаю ассистент:")
     print()
     backend = decide_backend(args.force_cpu, args.force_gpu)
     sweep_orphans()
@@ -579,17 +652,17 @@ def main(argv=None):
                                  and request_canary(4))
     canary_failed = False
     if run_canary:
-        _say("running canary (health checks + one E2E question, ~40 s)...")
+        _say("Проверка при запуске (проверки состояния + один сквозной вопрос, ~40 с)…")
         print()
         code = subprocess.call([sys.executable, "-m", "medassistant", "canary"],
                                cwd=str(ROOT))
         if code != 0:
             canary_failed = True
-            _warn("CANARY FAILED — the stack still comes up; check the "
-                  "output above, /admin and logs/llama-*.log")
+            _warn("ПРОВЕРКА НЕ ПРОЙДЕНА — приложение всё равно будет запущено; "
+                  "смотрите вывод выше, страницу /admin и logs\\llama-*.log")
 
     if args.skip_web:
-        _say("skipping web app (--skip-web)")
+        _say("веб-приложение не запускается (--skip-web)")
         quit(1 if canary_failed else 0, 10.0)
     start_web(stamp, quit, foreground=args.foreground)
     quit(1 if canary_failed else 0, 10.0)

@@ -157,14 +157,20 @@ class TestFailureStops(unittest.TestCase):
         self.assertEqual([c["code_version"] for c in res.filtered_out],
                          ["2_1", "1_1"])
 
-    def test_missing_pdf_dropped_silent(self):
+    def test_missing_pdf_links_to_the_register(self):
+        # a machine without the local corpus (a developer's checkout) keeps
+        # the pick and links it to the Ministry's copy: nothing is dropped
         pipe = make_pipe(clinrec_dir=Path("nowhere"))
         res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["ХСН"])
         self.assertEqual(res.status, "ok")
         self.assertEqual(res.notes, [])
-        self.assertIsNone(res.appendix_text)
-        self.assertEqual(res.by_disease, [])
-        self.assertEqual(res.filtered_out, [])
+        picks = res.by_disease[0]["picks"]
+        self.assertEqual([p["code_version"] for p in picks], ["2_1"])
+        self.assertEqual(picks[0]["url"], DOCS["2_1"]["url"])
+        self.assertNotIn("path", picks[0])
+        self.assertIn(f": {DOCS['2_1']['url']}", res.appendix_text)
+        self.assertEqual([c["code_version"] for c in res.filtered_out], ["1_1"])
+        self.assertEqual(res.filtered_out[0]["url"], DOCS["1_1"]["url"])
 
 
 class TestCap(unittest.TestCase):

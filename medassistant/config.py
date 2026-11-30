@@ -1,3 +1,6 @@
+"""Runtime settings: environment variables over the defaults below (there is
+no settings file). Paths are resolved once, at import time."""
+
 import json
 import os
 from pathlib import Path
@@ -10,7 +13,6 @@ DEFAULTS = {
     "INDEX_DIR": "data/index",
     "CLINREC_DIR": "data/clinrec_minzdrav",
     "SESSIONS_DB": "data/sessions.sqlite",
-    "SESSIONS_SEED_DB": "data/sessions_seed.sqlite",
     "AUDIT_LOG": "logs/audit.jsonl",
     "CARD_DIR": "data/patient_cards",
     "DRUGS_DB": "data/drugs.sqlite",
@@ -18,21 +20,6 @@ DEFAULTS = {
     "INN_GLOSS": "data/inn_gloss.yaml",
     "SELECT_CACHE_PATH": "data/select_cache.yaml",
 }
-
-
-def load_env(path=None):
-    p = Path(path or PROJECT_ROOT / ".env")
-    if not p.exists():
-        return
-    for line in p.read_text(encoding="utf-8-sig").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
-
-
-load_env()
 
 
 def _path(env_key):
@@ -46,9 +33,6 @@ ABBR_PATH = _path("ABBR_PATH")
 INDEX_DIR = _path("INDEX_DIR")
 CLINREC_DIR = _path("CLINREC_DIR")
 SESSIONS_DB = _path("SESSIONS_DB")
-# Example conversations copied over SESSIONS_DB at web-app startup when no
-# sessions DB exists yet (a fresh install); a missing seed file starts empty.
-SESSIONS_SEED_DB = _path("SESSIONS_SEED_DB")
 AUDIT_LOG_PATH = _path("AUDIT_LOG")
 CARD_DIR = _path("CARD_DIR")
 DRUGS_DB = _path("DRUGS_DB")
@@ -121,12 +105,22 @@ LOOP_RETRY_DRY_BREAKERS = os.environ.get("LOOP_RETRY_DRY_BREAKERS", "\u241e")
 LOOP_TAIL_CHARS = int(os.environ.get("LOOP_TAIL_CHARS", "2000"))
 
 
+# The three llama-server roles the launcher starts; environment variables
+# ({CANDIDATE,LABELER,EMBED}_BASE_URL / _MODEL / _API_KEY) still override.
+ENDPOINT_DEFAULTS = {
+    "CANDIDATE": ("http://127.0.0.1:8081/v1", "medgemma-answerer"),
+    "LABELER": ("http://127.0.0.1:8082/v1", "medgemma-labeler"),
+    "EMBED": ("http://127.0.0.1:8083/v1", "bge-m3"),
+}
+
+
 def _endpoint(prefix):
     extra = os.environ.get(f"{prefix}_EXTRA_BODY", "").strip()
+    base_url, model = ENDPOINT_DEFAULTS[prefix]
     return {
-        "base_url": os.environ.get(f"{prefix}_BASE_URL", "").rstrip("/"),
+        "base_url": os.environ.get(f"{prefix}_BASE_URL", base_url).rstrip("/"),
         "api_key": os.environ.get(f"{prefix}_API_KEY", ""),
-        "model": os.environ.get(f"{prefix}_MODEL", ""),
+        "model": os.environ.get(f"{prefix}_MODEL", model),
         "extra_body": json.loads(extra) if extra else {},
     }
 
@@ -140,7 +134,8 @@ def require(endpoint, name):
     if not endpoint["base_url"] or not endpoint["model"]:
         raise SystemExit(
             f"{name} endpoint not configured. Set {name}_BASE_URL and {name}_MODEL"
-            f"{' and ' + name + '_API_KEY' if not endpoint['api_key'] else ''} in .env"
+            f"{' and ' + name + '_API_KEY' if not endpoint['api_key'] else ''} "
+            f"as environment variables"
         )
     return endpoint
 

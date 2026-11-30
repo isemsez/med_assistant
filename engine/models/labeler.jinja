@@ -18,7 +18,7 @@
    enable_thinking=true) - inputs the app never sends - so every real
    request renders deterministically.
 
-   Launch: llama-server --chat-template-file models/labeler.jinja
+   Launch: llama-server --chat-template-file engine/models/labeler.jinja
            --reasoning-format deepseek --alias medgemma-labeler #}
 {%- set sys = '' -%}
 {%- if messages[0]['role'] == 'system' -%}

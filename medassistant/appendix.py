@@ -1,8 +1,9 @@
 """Renderer: picked guideline ids -> appendix block; failure notes (architecture.md §3[5], §5).
 
-Pure Python. ids -> docs_meta -> local guideline PDFs (CLINREC_DIR, served by
-the chat server at /data/pdf). The appendix is appended under the untouched
-raw answer as a verification block for the physician.
+Pure Python. ids -> docs_meta -> guideline links: the local PDF when it is on
+disk (CLINREC_DIR, served by the chat server at /data/pdf), else the
+Ministry's address from the register. The appendix is appended under the
+untouched raw answer as a verification block for the physician.
 """
 
 from pathlib import Path
@@ -59,42 +60,49 @@ def file_title(file, code_version):
     return stem[len(prefix):] if stem.startswith(prefix) else stem
 
 
+def pdf_link(code_version, meta, clinrec_dir=None):
+    """{code_version, name, url[, path]} of one guideline for the machine it
+    is asked on.
+
+    clinrec_dir given: the PDF is looked up on disk — found: the local link
+    the chat server serves (/data/pdf) plus the absolute path (CLI/audit
+    text); missing: the Ministry's address from the register and no path.
+    clinrec_dir None: no disk access, the local link shape only. Rows
+    without `file` fall back to the register name/url.
+    """
+    file = (meta.get("file") or "").strip()
+    name = file_title(file, code_version) or (meta.get("name") or "").strip()
+    pick = {"code_version": code_version, "name": name,
+            "url": meta.get("url") or ""}
+    if not file:
+        return pick
+    pick["url"] = PDF_URL_PREFIX + quote(file)
+    if clinrec_dir is None:
+        return pick
+    path = Path(clinrec_dir) / file
+    if path.is_file():
+        pick["path"] = str(path)
+    else:
+        pick["url"] = (meta.get("url") or "").strip()  # the Ministry's copy
+    return pick
+
+
 def resolve_picks(picks, docs_meta, clinrec_dir=None):
     """[{code_version}] -> [{code_version, name, url[, path]}] in pick order.
 
-    Name and link come from the local PDF file name (docs_meta `file`): name is
-    the textual part after the `{code_version}_` prefix, url is a /data/pdf/<file>
-    link for the chat UI, path is the absolute file path for the CLI appendix
-    text. Rows without `file` fall back to meta name/url. With clinrec_dir given,
-    picks whose PDF is missing on disk are dropped (never a dead link); no disk
-    access happens without it. Unknown ids are dropped (never rendered from
-    model data alone).
+    Name and link come from the register entry (docs_meta), the link follows
+    the machine (pdf_link). Unknown ids are dropped — never rendered from
+    model data alone — and so is a row with nothing to link to.
     """
-    root = Path(clinrec_dir) if clinrec_dir else None
     out = []
     for p in picks:
         cv = p.get("code_version") if isinstance(p, dict) else p
         meta = docs_meta.get(cv)
         if not meta:
             continue
-        file = (meta.get("file") or "").strip()
-        if file:
-            if root is not None:
-                path = root / file
-                if not path.is_file():
-                    continue
-                pick = {"code_version": cv,
-                        "name": file_title(file, cv) or (meta.get("name") or "").strip(),
-                        "url": PDF_URL_PREFIX + quote(file),
-                        "path": str(path)}
-            else:
-                pick = {"code_version": cv,
-                        "name": file_title(file, cv) or (meta.get("name") or "").strip(),
-                        "url": PDF_URL_PREFIX + quote(file)}
-        else:
-            pick = {"code_version": cv,
-                    "name": (meta.get("name") or "").strip(),
-                    "url": meta.get("url") or ""}
+        pick = pdf_link(cv, meta, clinrec_dir)
+        if not pick["url"]:
+            continue
         # the register audience rides on the pick: same-NAME adult/pediatric
         # pairs exist and the title alone never says which — the renderer
         # marks pediatric picks so the doctor can see it
@@ -103,6 +111,32 @@ def resolve_picks(picks, docs_meta, clinrec_dir=None):
             pick["age"] = age
         out.append(pick)
     return out
+
+
+def payload_rows(payload):
+    """Every guideline row of a stored appendix payload: picks and filtered."""
+    return ([p for g in payload.get("by_disease", []) for p in g.get("picks", [])]
+            + payload.get("filtered_out", []))
+
+
+def relink(payload, docs_meta, clinrec_dir=None):
+    """A stored appendix payload with its guideline rows linked for THIS
+    machine: the example chats and older turns were stored on another
+    machine or before the PDF corpus arrived, with the links of that
+    moment. Only url and path follow pdf_link; names stay as stored. The
+    payload object is modified in place and returned.
+    """
+    for row in payload_rows(payload):
+        meta = docs_meta.get(row.get("code_version"))
+        if not meta:
+            continue
+        link = pdf_link(row["code_version"], meta, clinrec_dir)
+        row["url"] = link["url"]
+        if "path" in link:
+            row["path"] = link["path"]
+        else:
+            row.pop("path", None)
+    return payload
 
 
 def render_appendix(by_disease):

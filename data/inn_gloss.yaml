@@ -2,7 +2,7 @@
 # конвертируются из списка ВОЗ (data/inn_list_en-lat.txt): истинные
 # пробелы ВОЗ — фармакопейные соли и вещества без INN (architecture.md
 # §3[1]). Курируемая владельцем истина; подмешивается ПРИ СБОРКЕ
-# (scripts/inn_to_en.py пишет колонку inn_pair в data/drugs.sqlite —
+# (deploy/internal/scripts/inn_to_en.py пишет колонку inn_pair в data/drugs.sqlite —
 # после правки этого файла запустите скрипт снова).
 #
 # Ключ = нормализованный компонент МНН (как после чистки drugmap),

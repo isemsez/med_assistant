@@ -1,0 +1,161 @@
+{
+ "title": "вкратце перескажи его историю",
+ "created_at": "2026-10-14T14:21:38+00:00",
+ "updated_at": "2026-10-14T15:04:25+00:00",
+ "card_file": "Иванова_МП.амбулаторная_карта.md",
+ "messages": [
+  {
+   "role": "user",
+   "content": "чем пациент переболел",
+   "created_at": "2026-10-14T15:02:15+00:00",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": null,
+   "appendix": null
+  },
+  {
+   "role": "assistant",
+   "content": "Пациент переболел:\n1.  Эссенциальная (первичная) гипертензия (I10).\n2.  Пароксизмальная фибрилляция предсердий (I48.0).\n3.  Хроническая болезнь почек, стадия С3а (N18.3).\n4.  Гиперлипидемия неуточненная (E78.5).",
+   "created_at": "2026-10-14T15:03:50+00:00",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": "The user wants me to act as a medical assistant for a Russian polyclinic.\nI need to answer questions from a doctor based on the provided patient chart (Смирнова ЕВ).\nMy answers should be in Russian, professional clinical tone, accurate, structured, and targeted at a specialist doctor.\nI must adhere to specific rules:\n1.  Use only International Nonproprietary Names (INN) for medications. No trade names.\n2.  Do not offer independent treatment plans (medications, dosages, regimens, tactics). Only answer directly if the doctor asks about treatment.\n3.  Do not reference specific documents, orders, or guidelines. If asked, state I don't have access to them.\n4.  If the question is outside medical knowledge or unclear, state so and ask for clarification.\n\nThe specific question is: \"чем пациент переболел\" (what did the patient suffer from/what was the diagnosis?).\n\nBased on the chart:\n-   I10 Эссенциальная (первичная) гипертензия. (Hypertension)\n-   I48.0 Пароксизмальная фибрилляция предсердий. (Paroxysmal atrial fibrillation)\n-   N18.3 Хроническая болезнь почек, стадия С3а. (Chronic kidney disease, stage C3a)\n-   E78.5 Гиперлипидемия неуточненная. (Unspecified hyperlipidemia)\n\nThe question asks \"чем пациент переболел\" (what did the patient suffer from?). This is asking for the diagnoses.\n\nI should list the diagnoses mentioned in the chart.\n\nDiagnosis 1: I10 Эссенциальная (первичная) гипертензия.\nDiagnosis 2: I48.0 Пароксизмальная фибрилляция предсердий.\nDiagnosis 3: N18.3 Хроническая болезнь почек, стадия С3а.\nDiagnosis 4: E78.5 Гиперлипидемия неуточненная.\n\nThe answer should be structured and professional. I will list the diagnoses clearly.",
+   "appendix": {
+    "status": "ok",
+    "diseases": [
+     "Эссенциальная (первичная) гипертензия",
+     "Пароксизмальная фибрилляция предсердий",
+     "Хроническая болезнь почек, стадия С3а"
+    ],
+    "dropped": [
+     "Гиперлипидемия неуточненная"
+    ],
+    "by_disease": [
+     {
+      "disease": "Эссенциальная (первичная) гипертензия",
+      "picks": [
+       {
+        "code_version": "62_3",
+        "name": "Артериальная гипертензия у взрослых",
+        "url": "/data/pdf/62_3_%D0%90%D1%80%D1%82%D0%B5%D1%80%D0%B8%D0%B0%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B3%D0%B8%D0%BF%D0%B5%D1%80%D1%82%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F%20%D1%83%20%D0%B2%D0%B7%D1%80%D0%BE%D1%81%D0%BB%D1%8B%D1%85.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\62_3_Артериальная гипертензия у взрослых.pdf"
+       }
+      ],
+      "auto_pick": false
+     },
+     {
+      "disease": "Пароксизмальная фибрилляция предсердий",
+      "picks": [
+       {
+        "code_version": "382_2",
+        "name": "Фибрилляция и трепетание предсердий",
+        "url": "/data/pdf/382_2_%D0%A4%D0%B8%D0%B1%D1%80%D0%B8%D0%BB%D0%BB%D1%8F%D1%86%D0%B8%D1%8F%20%D0%B8%20%D1%82%D1%80%D0%B5%D0%BF%D0%B5%D1%82%D0%B0%D0%BD%D0%B8%D0%B5%20%D0%BF%D1%80%D0%B5%D0%B4%D1%81%D0%B5%D1%80%D0%B4%D0%B8%D0%B8%CC%86.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\382_2_Фибрилляция и трепетание предсердий.pdf"
+       }
+      ],
+      "auto_pick": true
+     },
+     {
+      "disease": "Хроническая болезнь почек, стадия С3а",
+      "picks": [
+       {
+        "code_version": "469_3",
+        "name": "Хроническая болезнь почек (ХБП)",
+        "url": "/data/pdf/469_3_%D0%A5%D1%80%D0%BE%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F%20%D0%B1%D0%BE%D0%BB%D0%B5%D0%B7%D0%BD%D1%8C%20%D0%BF%D0%BE%D1%87%D0%B5%D0%BA%20%28%D0%A5%D0%91%D0%9F%29.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\469_3_Хроническая болезнь почек (ХБП).pdf"
+       },
+       {
+        "code_version": "713_2",
+        "name": "Хроническая болезнь почек",
+        "url": "/data/pdf/713_2_%D0%A5%D1%80%D0%BE%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F%20%D0%B1%D0%BE%D0%BB%D0%B5%D0%B7%D0%BD%D1%8C%20%D0%BF%D0%BE%D1%87%D0%B5%D0%BA.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\713_2_Хроническая болезнь почек.pdf"
+       }
+      ],
+      "auto_pick": false
+     }
+    ],
+    "notes": [],
+    "appendix_text": "Клинические рекомендации Минздрава России (для проверки):\n«Эссенциальная (первичная) гипертензия»:\n— «Артериальная гипертензия у взрослых» (62_3): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\62_3_Артериальная гипертензия у взрослых.pdf\n«Пароксизмальная фибрилляция предсердий»:\n— «Фибрилляция и трепетание предсердий» (382_2): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\382_2_Фибрилляция и трепетание предсердий.pdf\n«Хроническая болезнь почек, стадия С3а»:\n— «Хроническая болезнь почек (ХБП)» (469_3): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\469_3_Хроническая болезнь почек (ХБП).pdf\n— «Хроническая болезнь почек» (713_2): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\713_2_Хроническая болезнь почек.pdf",
+    "filtered_out": [
+     {
+      "code_version": "571_2",
+      "name": "Артериальная гипертензия у детей",
+      "url": "/data/pdf/571_2_%D0%90%D1%80%D1%82%D0%B5%D1%80%D0%B8%D0%B0%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F%20%D0%B3%D0%B8%D0%BF%D0%B5%D1%80%D1%82%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F%20%D1%83%20%D0%B4%D0%B5%D1%82%D0%B5%D0%B9.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\571_2_Артериальная гипертензия у детей.pdf",
+      "disease": "Эссенциальная (первичная) гипертензия"
+     },
+     {
+      "code_version": "159_2",
+      "name": "Легочная гипертензия, в том числе хроническая тромбоэмболическая легочная гипертензия",
+      "url": "/data/pdf/159_2_%D0%9B%D0%B5%D0%B3%D0%BE%D1%87%D0%BD%D0%B0%D1%8F%20%D0%B3%D0%B8%D0%BF%D0%B5%D1%80%D1%82%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F%2C%20%D0%B2%20%D1%82%D0%BE%D0%BC%20%D1%87%D0%B8%D1%81%D0%BB%D0%B5%20%D1%85%D1%80%D0%BE%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F%20%D1%82%D1%80%D0%BE%D0%BC%D0%B1%D0%BE%D1%8D%D0%BC%D0%B1%D0%BE%D0%BB%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F%20%D0%BB%D0%B5%D0%B3%D0%BE%D1%87%D0%BD%D0%B0%D1%8F%20%D0%B3%D0%B8%D0%BF%D0%B5%D1%80%D1%82%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\159_2_Легочная гипертензия, в том числе хроническая тромбоэмболическая легочная гипертензия.pdf",
+      "disease": "Эссенциальная (первичная) гипертензия"
+     },
+     {
+      "code_version": "795_1",
+      "name": "Трансплантация легкого (легких), трансплантация легочно – сердечного комплекса, наличие трансплантированного легкого, наличие трансплантированного легочно – сердечного компле",
+      "url": "/data/pdf/795_1_%D0%A2%D1%80%D0%B0%D0%BD%D1%81%D0%BF%D0%BB%D0%B0%D0%BD%D1%82%D0%B0%D1%86%D0%B8%D1%8F%20%D0%BB%D0%B5%D0%B3%D0%BA%D0%BE%D0%B3%D0%BE%20%28%D0%BB%D0%B5%D0%B3%D0%BA%D0%B8%D1%85%29%2C%20%D1%82%D1%80%D0%B0%D0%BD%D1%81%D0%BF%D0%BB%D0%B0%D0%BD%D1%82%D0%B0%D1%86%D0%B8%D1%8F%20%D0%BB%D0%B5%D0%B3%D0%BE%D1%87%D0%BD%D0%BE%20%E2%80%93%20%D1%81%D0%B5%D1%80%D0%B4%D0%B5%D1%87%D0%BD%D0%BE%D0%B3%D0%BE%20%D0%BA%D0%BE%D0%BC%D0%BF%D0%BB%D0%B5%D0%BA%D1%81%D0%B0%2C%20%D0%BD%D0%B0%D0%BB%D0%B8%D1%87%D0%B8%D0%B5%20%D1%82%D1%80%D0%B0%D0%BD%D1%81%D0%BF%D0%BB%D0%B0%D0%BD%D1%82%D0%B8%D1%80%D0%BE%D0%B2%D0%B0%D0%BD%D0%BD%D0%BE%D0%B3%D0%BE%20%D0%BB%D0%B5%D0%B3%D0%BA%D0%BE%D0%B3%D0%BE%2C%20%D0%BD%D0%B0%D0%BB%D0%B8%D1%87%D0%B8%D0%B5%20%D1%82%D1%80%D0%B0%D0%BD%D1%81%D0%BF%D0%BB%D0%B0%D0%BD%D1%82%D0%B8%D1%80%D0%BE%D0%B2%D0%B0%D0%BD%D0%BD%D0%BE%D0%B3%D0%BE%20%D0%BB%D0%B5%D0%B3%D0%BE%D1%87%D0%BD%D0%BE%20%E2%80%93%20%D1%81%D0%B5%D1%80%D0%B4%D0%B5%D1%87%D0%BD%D0%BE%D0%B3%D0%BE%20%D0%BA%D0%BE%D0%BC%D0%BF%D0%BB%D0%B5.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\795_1_Трансплантация легкого (легких), трансплантация легочно – сердечного комплекса, наличие трансплантированного легкого, наличие трансплантированного легочно – сердечного компле.pdf",
+      "disease": "Эссенциальная (первичная) гипертензия"
+     },
+     {
+      "code_version": "939_1",
+      "name": "Лёгочная гипертензия у детей",
+      "url": "/data/pdf/939_1_%D0%9B%D1%91%D0%B3%D0%BE%D1%87%D0%BD%D0%B0%D1%8F%20%D0%B3%D0%B8%D0%BF%D0%B5%D1%80%D1%82%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F%20%D1%83%20%D0%B4%D0%B5%D1%82%D0%B5%D0%B9.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\939_1_Лёгочная гипертензия у детей.pdf",
+      "disease": "Эссенциальная (первичная) гипертензия"
+     },
+     {
+      "code_version": "973_1",
+      "name": "Суправентрикулярные (наджелудочковые) тахикардии",
+      "url": "/data/pdf/973_1_%D0%A1%D1%83%D0%BF%D1%80%D0%B0%D0%B2%D0%B5%D0%BD%D1%82%D1%80%D0%B8%D0%BA%D1%83%D0%BB%D1%8F%D1%80%D0%BD%D1%8B%D0%B5%20%28%D0%BD%D0%B0%D0%B4%D0%B6%D0%B5%D0%BB%D1%83%D0%B4%D0%BE%D1%87%D0%BA%D0%BE%D0%B2%D1%8B%D0%B5%29%20%D1%82%D0%B0%D1%85%D0%B8%D0%BA%D0%B0%D1%80%D0%B4%D0%B8%D0%B8.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\973_1_Суправентрикулярные (наджелудочковые) тахикардии.pdf",
+      "disease": "Пароксизмальная фибрилляция предсердий"
+     },
+     {
+      "code_version": "569_2",
+      "name": "Желудочковые нарушения ритма сердца. Внезапная сердечная смерть",
+      "url": "/data/pdf/569_2_%D0%96%D0%B5%D0%BB%D1%83%D0%B4%D0%BE%D1%87%D0%BA%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%BD%D0%B0%D1%80%D1%83%D1%88%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%80%D0%B8%D1%82%D0%BC%D0%B0%20%D1%81%D0%B5%D1%80%D0%B4%D1%86%D0%B0.%20%D0%92%D0%BD%D0%B5%D0%B7%D0%B0%D0%BF%D0%BD%D0%B0%D1%8F%20%D1%81%D0%B5%D1%80%D0%B4%D0%B5%D1%87%D0%BD%D0%B0%D1%8F%20%D1%81%D0%BC%D0%B5%D1%80%D1%82%D1%8C.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\569_2_Желудочковые нарушения ритма сердца. Внезапная сердечная смерть.pdf",
+      "disease": "Пароксизмальная фибрилляция предсердий"
+     },
+     {
+      "code_version": "619_3",
+      "name": "Наджелудочковые тахикардии",
+      "url": "/data/pdf/619_3_%D0%9D%D0%B0%D0%B4%D0%B6%D0%B5%D0%BB%D1%83%D0%B4%D0%BE%D1%87%D0%BA%D0%BE%D0%B2%D1%8B%D0%B5%20%D1%82%D0%B0%D1%85%D0%B8%D0%BA%D0%B0%D1%80%D0%B4%D0%B8%D0%B8.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\619_3_Наджелудочковые тахикардии.pdf",
+      "disease": "Пароксизмальная фибрилляция предсердий"
+     },
+     {
+      "code_version": "568_2",
+      "name": "Предсердно-желудочковая блокада",
+      "url": "/data/pdf/568_2_%D0%9F%D1%80%D0%B5%D0%B4%D1%81%D0%B5%D1%80%D0%B4%D0%BD%D0%BE-%D0%B6%D0%B5%D0%BB%D1%83%D0%B4%D0%BE%D1%87%D0%BA%D0%BE%D0%B2%D0%B0%D1%8F%20%D0%B1%D0%BB%D0%BE%D0%BA%D0%B0%D0%B4%D0%B0.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\568_2_Предсердно-желудочковая блокада.pdf",
+      "disease": "Пароксизмальная фибрилляция предсердий"
+     },
+     {
+      "code_version": "816_1",
+      "name": "Гломерулярные болезни фокально-сегментарный гломерулосклероз",
+      "url": "/data/pdf/816_1_%D0%93%D0%BB%D0%BE%D0%BC%D0%B5%D1%80%D1%83%D0%BB%D1%8F%D1%80%D0%BD%D1%8B%D0%B5%20%D0%B1%D0%BE%D0%BB%D0%B5%D0%B7%D0%BD%D0%B8%20%D1%84%D0%BE%D0%BA%D0%B0%D0%BB%D1%8C%D0%BD%D0%BE-%D1%81%D0%B5%D0%B3%D0%BC%D0%B5%D0%BD%D1%82%D0%B0%D1%80%D0%BD%D1%8B%D0%B9%20%D0%B3%D0%BB%D0%BE%D0%BC%D0%B5%D1%80%D1%83%D0%BB%D0%BE%D1%81%D0%BA%D0%BB%D0%B5%D1%80%D0%BE%D0%B7.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\816_1_Гломерулярные болезни фокально-сегментарный гломерулосклероз.pdf",
+      "disease": "Хроническая болезнь почек, стадия С3а"
+     },
+     {
+      "code_version": "894_1",
+      "name": "Гломерулярные болезни иммуноглобулин А-нефропатия",
+      "url": "/data/pdf/894_1_%D0%93%D0%BB%D0%BE%D0%BC%D0%B5%D1%80%D1%83%D0%BB%D1%8F%D1%80%D0%BD%D1%8B%D0%B5%20%D0%B1%D0%BE%D0%BB%D0%B5%D0%B7%D0%BD%D0%B8%20%D0%B8%D0%BC%D0%BC%D1%83%D0%BD%D0%BE%D0%B3%D0%BB%D0%BE%D0%B1%D1%83%D0%BB%D0%B8%D0%BD%20%D0%90-%D0%BD%D0%B5%D1%84%D1%80%D0%BE%D0%BF%D0%B0%D1%82%D0%B8%D1%8F.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\894_1_Гломерулярные болезни иммуноглобулин А-нефропатия.pdf",
+      "disease": "Хроническая болезнь почек, стадия С3а"
+     },
+     {
+      "code_version": "623_5",
+      "name": "Анемия при хронической болезни почек",
+      "url": "/data/pdf/623_5_%D0%90%D0%BD%D0%B5%D0%BC%D0%B8%D1%8F%20%D0%BF%D1%80%D0%B8%20%D1%85%D1%80%D0%BE%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%BE%D0%B9%20%D0%B1%D0%BE%D0%BB%D0%B5%D0%B7%D0%BD%D0%B8%20%D0%BF%D0%BE%D1%87%D0%B5%D0%BA.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\623_5_Анемия при хронической болезни почек.pdf",
+      "disease": "Хроническая болезнь почек, стадия С3а"
+     }
+    ]
+   }
+  }
+ ]
+}

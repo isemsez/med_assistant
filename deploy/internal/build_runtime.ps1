@@ -16,7 +16,7 @@
 
     Both downloads are sha256-verified against deploy/internal/cpython-pin.txt: the
     interpreter baked into every deploy zip must not come from an unverified
-    fetch (same pattern as llamacpp-pin/bge-pin).
+    fetch (same pattern as llamacpp-pin / bge-pin / chat-model-pin).
 
     Meant to be run without thinking about the machine it runs on:
 
@@ -29,8 +29,8 @@
     - Runs under Windows PowerShell 5.1 (all a clean Windows ships with) as
       well as pwsh 7, so this file stays pure ASCII: 5.1 reads a BOM-less
       script in the system ANSI codepage, where a typographic dash decodes to
-      a quote character and the script stops parsing. The double-click entry
-      is 1_bootstrap_runtime.bat, one level up in deploy\.
+      a quote character and the script stops parsing. It is the first step of
+      1_setup.ps1, the setup button deploy\1_setup.bat.
 
 .PARAMETER Target
     Destination directory for the runtime. Defaults to <repo>\python. A missing
@@ -54,15 +54,15 @@
     runtime of another Python version).
 
 .EXAMPLE
-    deploy\1_bootstrap_runtime.bat
-    # Double-click: builds <repo>\python, or reports it as already built.
+    deploy\1_setup.bat
+    # The setup button runs this step first (python\), then everything else.
 
 .EXAMPLE
-    pwsh deploy/internal/1_bootstrap_runtime.ps1 -Target "$env:TEMP\kilo\py_repro"
-    # Safe test build into a throwaway location without touching the live python/.
+    powershell -NoProfile -ExecutionPolicy Bypass -File deploy/internal/build_runtime.ps1 -Target "$env:TEMP\py_repro"
+    # Safe test build into a throwaway location without touching the live python\.
 
 .EXAMPLE
-    pwsh deploy/internal/1_bootstrap_runtime.ps1 -IndexUrl https://my-mirror/simple
+    powershell -NoProfile -ExecutionPolicy Bypass -File deploy/internal/build_runtime.ps1 -IndexUrl https://my-mirror/simple
     # Only this index: nothing else is tried.
 #>
 [CmdletBinding()]
@@ -190,8 +190,9 @@ New-Item -ItemType Directory -Force -Path $TempRoot | Out-Null
 # The interpreter and get-pip.py are baked into every deploy zip: a corrupted
 # or substituted download must not ship to the doctor's machine. sha256 (+size)
 # verified against deploy\internal\cpython-pin.txt BEFORE use, same pattern as
-# fetch_llamacpp.ps1 / fetch_bge.ps1: a mismatch deletes the artifact and
-# fails the build; a genuine upstream change is re-pinned consciously.
+# fetch_llamacpp.ps1 / fetch_bge.ps1 / fetch_chat_model.ps1: a mismatch
+# deletes the artifact and fails the build; a genuine upstream change is
+# re-pinned consciously.
 $PinFile = Join-Path $PSScriptRoot 'cpython-pin.txt'
 function Get-PinValue {
     param([string]$Content, [string]$Key)

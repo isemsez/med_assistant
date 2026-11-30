@@ -1,7 +1,7 @@
 """Register-grounded trade-name -> МНН lookup (architecture.md §3[1]).
 
-`data/drugs.sqlite` (built by `scripts/grls_to_sqlite.py` from a ГРЛС
-register export) maps «Торговое наименование» -> МНН. The doctor's question
+`data/drugs.sqlite` (a finished ГРЛС register export, tracked in git and
+shipped in the archive; owner decision: no rebuild script) maps «Торговое наименование» -> МНН. The doctor's question
 is scanned for trade names; matches ground the answerer (a «справочно» P.S.
 block after the question) and persist as a `.sources.drug` block under the
 question bubble. A missing DB silently disables the whole feature.
@@ -152,7 +152,7 @@ def _display_name(trade):
 class DrugMap:
     def __init__(self, rows, aliases=None):
         """rows: register rows (trade_name, inn[, inn_pair]) — inn_pair is
-        the pre-rendered bilingual МНН written by scripts/inn_to_en.py
+        the pre-rendered bilingual МНН written by deploy/internal/scripts/inn_to_en.py
         into drugs.sqlite («железа сульфат (ferrous sulfate) +
         аскорбиновая кислота (ascorbic acid)»). `aliases`: curated
         {colloquial: value} map — the value either names a register trade
@@ -352,7 +352,7 @@ class DrugMap:
 
     def _glossed(self, inn):
         """Pre-rendered bilingual МНН from the register's inn_pair column
-        (scripts/inn_to_en.py builds it: Russian components with English
+        (deploy/internal/scripts/inn_to_en.py builds it: Russian components with English
         in parentheses after each substance that has one). None when the
         row has no translation — the plain Russian МНН is used."""
         return self._db_gloss.get(inn)
@@ -399,7 +399,7 @@ def _load_flat(path):
 def load(path=None, aliases_path=None):
     """drugs.sqlite (+ curated alias file) -> DrugMap; None when the DB is
     missing (feature silently off). Bilingual МНН strings come from the
-    inn_pair column written by scripts/inn_to_en.py (WHO list + curated
+    inn_pair column written by deploy/internal/scripts/inn_to_en.py (WHO list + curated
     glosses folded at build time)."""
     if path is None or aliases_path is None:
         from . import config

@@ -1,5 +1,9 @@
 """Health checks: the three LLM endpoints, index freshness, PDF corpus.
 
+The corpus is counted, not required: without local PDFs the guideline links
+go to the Ministry's site (owner decision: a developer's checkout does not
+download the corpus; the zip build does).
+
 Designed for /api/health and the canary CLI. Endpoint probes use plain httpx
 with a short timeout and NO retries — a health check must fail fast — but
 share request construction (headers, extra_body merge) with the real client
@@ -128,13 +132,14 @@ def check_index(index_dir=None, docs_meta_path=None):
 
 
 def check_corpus(clinrec_dir=None):
-    """The local guideline PDF folder must exist and be non-empty."""
+    """The local guideline PDFs are optional: a machine without them (a
+    developer's checkout — only the zip build downloads the corpus) links
+    every guideline to the Ministry's site. Counted, never an error."""
     d = Path(clinrec_dir or config.CLINREC_DIR)
-    if not d.is_dir():
-        return {"ok": False, "pdfs": 0, "error": f"{d} missing"}
-    n = sum(1 for _ in d.glob("*.pdf"))
-    return {"ok": n > 0, "pdfs": n, **({} if n else
-                                        {"error": "no PDFs in corpus dir"})}
+    n = sum(1 for _ in d.glob("*.pdf")) if d.is_dir() else 0
+    return {"ok": True, "pdfs": n, **({} if n else
+                                        {"note": "no local PDFs: guideline links "
+                                                 "go to the Ministry's site"})}
 
 
 def run_health(force=False, cache_ttl=None):

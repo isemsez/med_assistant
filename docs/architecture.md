@@ -24,8 +24,9 @@ planned 27B tier was pivoted away from):
 |---|---|
 | `medgemma1.5-4b-q4km-text-only` Q4_K_M | local llama-server (llama.cpp Vulkan build, pinned in `deploy/internal/llamacpp-pin.txt`) |
 
-All endpoints are OpenAI-compatible, so another model is a `.env` change
-(`CANDIDATE_*`); the pipeline below does not depend on the tier.
+All endpoints are OpenAI-compatible, so another model is a change of the
+`CANDIDATE_*` environment variables; the pipeline below does not depend on
+the tier.
 
 ## 2. Core principle: answer first, anchor after
 
@@ -77,11 +78,11 @@ raw answer  ──────────────────────�
    │                                               │
    ▼                                               ▼
 [5] RENDERER (pure Python)
-     ids -> docs_meta.json -> local PDF file
-     (data/clinrec_minzdrav/, served at /data/pdf)
+     ids -> docs_meta.json -> guideline link
+     (local PDF served at /data/pdf, else the Ministry's site)
     │                                               │
     ▼                                               ▼
-final answer = raw answer + appendix block (local PDF links only)
+final answer = raw answer + appendix block (links to official PDFs only)
 ```
 
 ### [1] Answerer
@@ -122,8 +123,7 @@ final answer = raw answer + appendix block (local PDF links only)
   families, nothing slim-specific).
   **Register-grounded МНН lookup** (owner decision 2026-10-12; matching v2
   2026-10-13): the question is scanned for register trade names
-  (`data/drugs.sqlite`, built by `scripts/grls_to_sqlite.py` from a ГРЛС
-   export); each usable match gets a «справочно» note in the user
+  (`data/drugs.sqlite`, a finished ГРЛС register export kept in git); each usable match gets a «справочно» note in the user
    message (`prompts.drug_block` — BEFORE the question, then the card
    block; owner decision 2026-10-17, superseding the 2026-10-12
    after-question position: the 4B's thinking paraphrases the question
@@ -186,7 +186,7 @@ final answer = raw answer + appendix block (local PDF links only)
   reasons in English but must answer in Russian, so it needs both. The
   rendered string is PRE-TRANSLATED in the register itself: the
   `inn_pair` column of `data/drugs.sqlite` (plus `inn_en`/`inn_lat`),
-  written by `scripts/inn_to_en.py` from the WHO recommended INN list
+  written by `deploy/internal/scripts/inn_to_en.py` from the WHO recommended INN list
   (`data/inn_list_en-lat.txt`, paired en↔latin; RU МНН convert as
   Cyrillic renderings of the Latin forms — exact whole-name rules, acid
   stem matching, and word-level composition from WHO-derived word
@@ -483,18 +483,21 @@ final answer = raw answer + appendix block (local PDF links only)
 
 ### [5] Renderer
 
-- Pure Python: picked ids → `docs_meta.json` → the local guideline PDF
-  (`data/clinrec_minzdrav/`, one file per register entry). The chat server
-  serves the folder at `/data/pdf`; the appendix links there and opens the
-  PDF in a browser tab.
+- Pure Python: picked ids → `docs_meta.json` → the guideline link. The link
+  follows the machine (owner decision): a PDF on disk
+  (`data/clinrec_minzdrav/`, one file per register entry) is served by the
+  chat server at `/data/pdf`; a missing one links to the Ministry's address
+  from the register. Only the zip build downloads the corpus — a developer's
+  checkout has none. Stored turns (the example chats, older rows) are
+  relinked when read; the stored payload itself is never rewritten.
 - Guideline display names come from the PDF file name (textual part after the
   version-code prefix) — the on-disk document title, which differs from the
   register metadata name for ~114/757 entries. The CLI/audit appendix text
-  prints the absolute file path instead of the URL. Picks whose PDF is missing
-  on disk are dropped (per-disease «не найдено» note), never rendered as dead
-  links; a missing corpus folder is a clear server startup failure.
+  prints the absolute file path of a local PDF, else the URL. A pick with
+  nothing to link to (no file, no register address) is dropped, never
+  rendered as a dead link; the app starts with or without the corpus folder.
 - Appends a Russian appendix block under the untouched raw answer: the
-  matched guideline names, each with its version code and local PDF link.
+  matched guideline names, each with its version code and link.
 - Every step of every call is logged to JSONL (question, raw answer, labeler
   outputs, tool results, picks) for auditability.
 
@@ -517,7 +520,7 @@ endpoints or pipeline steps.
   thinking ON), labeler (llama-server :8082, same GGUF with the think-suppressing
   `labeler.jinja`), embed endpoint (llama-server :8083, bge-m3 F16,
   `--embeddings --pooling cls`) — always-on services started by
-  `python -m medassistant.launcher` (or `start-stop.bat` on the target machine),
+  `start-stop.bat` (or `python -m medassistant.launcher`),
   nothing started per question. GPU policy: dGPU-only with system-default layer
   offload; iGPU-only or no GPU → `-ngl 0` pure CPU (`--force-cpu`/`--force-gpu`
   overrides).
@@ -538,14 +541,16 @@ endpoints or pipeline steps.
   (near-form duplicates attached the wrong pdf), and a drifted answer is
   not covered: the doctor re-asks. Every assistant message gets its own
   links block.
-- **Example conversations on a fresh install:** when no sessions DB exists
-  at server startup, the app copies `data/sessions_seed.sqlite` over
-  `data/sessions.sqlite`, so the chat list does not open empty. The seed is
-  built by `scripts/make_sessions_seed.py` from real turns and shipped
-  unedited (owner decision: the examples show the model as it is); only the
-  row ids are renumbered. The copy runs only when the DB file is missing: an
-  installed copy is never overwritten, and a deleted example is not
-  re-added.
+- **Example conversations on a fresh install (owner decision: one readable
+  source for both roles):** `docs/example_chats/` holds the six chats as
+  one JSON file each, copied unedited from real turns (the examples show
+  the model as it is; only the row ids are renumbered).
+  `deploy/internal/scripts/example_chats.py` turns them into a chat list:
+  the setup button writes `data/sessions.sqlite` where none exists (a
+  developer's first start opens on the same chats the doctor sees), the zip
+  build writes the list the archive carries. The app itself never seeds
+  anything: an existing chat list is never touched and a deleted example is
+  not re-added.
 - **On-prem / scalable:** everything inside the corporate network; a bigger
   model, if one is ever adopted, is an answerer-endpoint swap via config —
   the GUI and the rest of the pipeline are unchanged.
@@ -597,7 +602,7 @@ with partial or faked results; the answer ships with the honest note.
    leads the runner-up by ≥ 0.05 (or is the only candidate), labeler call 2
    is skipped and that candidate is taken (marked «автоподбор» in the
    appendix, `auto: true` in the audit log). Tunable: `AUTO_PICK`,
-   `AUTO_PICK_MIN`, `AUTO_PICK_GAP` in `.env`. Known tradeoff: near-duplicate
+   `AUTO_PICK_MIN`, `AUTO_PICK_GAP` as environment variables. Known tradeoff: near-duplicate
    guideline versions (adult vs pediatric) may be auto-picked without the
    relevance check; the physician remains the final check — and since §7.1
    the runner-ups are one click away in the appendix.
@@ -691,7 +696,7 @@ hand from the same composer:
  5. **Pdf turns never enter the answerer history** (`messages.kind='pdf'`,
     excluded from the history window) — the command syntax must not leak
     into medical answers.
- 6. **CLI parity:** `python -m medassistant ask --question "pdf ХСН"` runs
+ 6. **CLI parity:** `.\python\python.exe -m medassistant ask --question "pdf ХСН"` runs
     the same manual path.
 
 ## 9. Patient card context (example-only)
@@ -755,7 +760,7 @@ hand-made patient chart («амбулаторная карта») so the answere
 6. **Audit:** `card_used` (file, chars) per question that used one,
    `card_rejected` on validation failure — filename and length only, card
    content is never logged (physician data stays out of the audit trail).
-7. **CLI parity:** `python -m medassistant ask --question "…" --card
+7. **CLI parity:** `.\python\python.exe -m medassistant ask --question "…" --card
     Иванова_МП.амбулаторная_карта.md` (a filename in CARD_DIR or a direct
     path); the stored message (`--save`) is the plain question.
 

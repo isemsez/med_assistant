@@ -164,10 +164,17 @@ class TestCheckCorpus(unittest.TestCase):
             self.assertTrue(r["ok"])
             self.assertEqual(r["pdfs"], 1)
 
-    def test_empty_and_missing(self):
+    def test_empty_and_missing_are_no_error(self):
+        # the local corpus is optional (owner decision): without it every
+        # guideline link goes to the Ministry's site
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertFalse(health.check_corpus(clinrec_dir=tmp)["ok"])
-        self.assertFalse(health.check_corpus(clinrec_dir=tmp + "/nope")["ok"])
+            r = health.check_corpus(clinrec_dir=tmp)
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["pdfs"], 0)
+            self.assertIn("note", r)
+            r = health.check_corpus(clinrec_dir=tmp + "/nope")
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["pdfs"], 0)
 
 
 class TestRunHealth(unittest.TestCase):

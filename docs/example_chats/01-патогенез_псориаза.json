@@ -1,0 +1,78 @@
+{
+ "title": "патогенез псориаза",
+ "created_at": "2026-10-06T15:48:41+00:00",
+ "updated_at": "2026-10-06T15:51:27+00:00",
+ "card_file": null,
+ "messages": [
+  {
+   "role": "user",
+   "content": "патогенез псориаза",
+   "created_at": "2026-10-06T15:49:01+00:00",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": null,
+   "appendix": null
+  },
+  {
+   "role": "assistant",
+   "content": "Псориаз — это хроническое воспалительное заболевание кожи с усложненным патогенезом. Он включает в себя взаимодействие генетических факторов, факторов окружающей среды и иммунных нарушений.\n\nКлючевые аспекты патогенеза:\n\n1.  **Генетическая предрасположенность:** Участвуют HLA-локус (особенно HLA-Cw6), а также гены, связанные с воспалением, иммунным ответом и метаболизмом (например, ген TNF-α, ген IL-23).\n2.  **Факторы окружающей среды:** Могут выступать триггерами рецидивов псориаза (инфекции, стресс, травмы, определенные лекарства).\n3.  **Иммунный ответ:** Основная роль принадлежит T-лимфоцитам (CD4+ и CD8+), которые стимулируют воспаление и гиперпролиферацию кератиноцитов. Важную роль играют цитокины, такие как TNF-α, IL-17, IL-23, IL-22.\n4.  **Микробиологические факторы:** Предполагается участие бактерий (например, Streptococcus, Malassezia) и грибов в активации иммунного ответа.\n\nПатогенез псориаза является многофакторным и включает как генетические, так и экологические факторы, приводящие к иммунопатологическому процессу, ведущему к воспалению и гиперпролиферации кожи.",
+   "created_at": "2026-10-06T15:51:08+00:00",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": "The user wants me to act as a medical reference assistant for a Russian polyclinic doctor.\nMy task is to answer medical questions from a doctor in a professional, clinical tone, using Russian, focusing on general medical knowledge.\nI need to adhere to specific rules:\n1.  Use International Nonproprietary Names (INN) for medications only. No trade names.\n2.  Do not suggest treatment plans, dosages, or regimens unless explicitly asked. If asked about treatment, provide only INNs.\n3.  Do not reference specific legal documents, orders, or clinical guidelines. If asked, state I don't have access to them.\n4.  If the question is outside medical knowledge or unclear, state so and ask for clarification.\n\nThe user's question is: \"патогенез псориаза\" (pathogenesis of psoriasis).\n\nMy response should be:\n1.  In Russian.\n2.  Professional clinical tone.\n3.  Accurate and structured.\n4.  Focused on pathogenesis.\n5.  Adhering to the rules (INN, no treatment plan, no specific docs, clarify unclear questions).\n\nPathogenesis of psoriasis is a complex topic involving genetic predisposition, environmental factors, immune dysregulation, and microbial involvement. I should explain these key aspects concisely.\n\nPlan:\n1.  Acknowledge the question about psoriasis pathogenesis.\n2.  State that psoriasis is a chronic inflammatory skin disease with a complex etiology.\n3.  Mention the key contributing factors:\n    *   Genetic predisposition (HLA-Cw6, etc.).\n    *   Environmental triggers (infection, stress, trauma, medications).\n    *   Immune system dysregulation (T-cell mediated inflammation, keratinocyte hyperproliferation).\n    *   Microbial factors (e.g., Malassezia, Streptococcus).\n4.  Keep the language professional and clinical.\n5.  Avoid specific drug names or treatment regimens as the question is about pathogenesis.\n6.  Ensure the response is in Russian.\n\nDrafting the response:\n\"Псориаз — это хроническое воспалительное заболевание кожи с усложненным патогенезом. Он включает в себя взаимодействие генетических факторов, факторов окружающей среды и иммунных нарушений.\n\nКлючевые аспекты патогенеза:\n\n1.  **Генетическая предрасположенность:** Участвуют HLA-локус (особенно HLA-Cw6), а также гены, связанные с воспалением, иммунным ответом и метаболизмом (например, ген TNF-α, ген IL-23).\n2.  **Факторы окружающей среды:** Могут выступать триггерами рецидивов псориаза (инфекции, стресс, травмы, определенные лекарства).\n3.  **Иммунный ответ:** Основная роль принадлежит T-лимфоцитам (CD4+ и CD8+), которые стимулируют воспаление и гиперпролиферацию кератиноцитов. Важную роль играют цитокины, такие как TNF-α, IL-17, IL-23, IL-22.\n4.  **Микробиологические факторы:** Предполагается участие бактерий (например, Streptococcus, Malassezia) и грибов в активации иммунного ответа.\n\nПатогенез псориаза является многофакторным и включает как генетические, так и экологические факторы, приводящие к иммунопатологическому процессу, ведущему к воспалению и гиперпролиферации кожи.\"\n\nReview against rules:\n1.  INN used? No, no medications mentioned. Correct.\n2.  Treatment plan suggested? No. Correct.\n3.  Specific docs referenced? No. Correct.\n4.  Unclear question? No, the question is clear. Correct.\n\nThe response seems appropriate for a medical reference assistant. It provides accurate information on the pathogenesis of psoriasis in a professional tone, adhering to the specified rules.",
+   "appendix": {
+    "status": "ok",
+    "diseases": [
+     "псориаз"
+    ],
+    "dropped": [],
+    "by_disease": [
+     {
+      "disease": "псориаз",
+      "picks": [
+       {
+        "code_version": "234_2",
+        "name": "Псориаз",
+        "url": "/data/pdf/234_2_%D0%9F%D1%81%D0%BE%D1%80%D0%B8%D0%B0%D0%B7.pdf",
+        "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\234_2_Псориаз.pdf"
+       }
+      ],
+      "auto_pick": true
+     }
+    ],
+    "notes": [],
+    "appendix_text": "Клинические рекомендации Минздрава России (для проверки):\n— «Псориаз» (234_2): C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\234_2_Псориаз.pdf",
+    "filtered_out": [
+     {
+      "code_version": "562_3",
+      "name": "Псориаз артропатический. Псориатический артрит",
+      "url": "/data/pdf/562_3_%D0%9F%D1%81%D0%BE%D1%80%D0%B8%D0%B0%D0%B7%20%D0%B0%D1%80%D1%82%D1%80%D0%BE%D0%BF%D0%B0%D1%82%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9.%20%D0%9F%D1%81%D0%BE%D1%80%D0%B8%D0%B0%D1%82%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9%20%D0%B0%D1%80%D1%82%D1%80%D0%B8%D1%82.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\562_3_Псориаз артропатический. Псориатический артрит.pdf",
+      "disease": "псориаз"
+     },
+     {
+      "code_version": "713_2",
+      "name": "Хроническая болезнь почек",
+      "url": "/data/pdf/713_2_%D0%A5%D1%80%D0%BE%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F%20%D0%B1%D0%BE%D0%BB%D0%B5%D0%B7%D0%BD%D1%8C%20%D0%BF%D0%BE%D1%87%D0%B5%D0%BA.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\713_2_Хроническая болезнь почек.pdf",
+      "disease": "псориаз"
+     },
+     {
+      "code_version": "10_5",
+      "name": "Рак паренхимы почки",
+      "url": "/data/pdf/10_5_%D0%A0%D0%B0%D0%BA%20%D0%BF%D0%B0%D1%80%D0%B5%D0%BD%D1%85%D0%B8%D0%BC%D1%8B%20%D0%BF%D0%BE%D1%87%D0%BA%D0%B8.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\10_5_Рак паренхимы почки.pdf",
+      "disease": "псориаз"
+     },
+     {
+      "code_version": "241_3",
+      "name": "Урогенитальный трихомониаз",
+      "url": "/data/pdf/241_3_%D0%A3%D1%80%D0%BE%D0%B3%D0%B5%D0%BD%D0%B8%D1%82%D0%B0%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B8%D1%85%D0%BE%D0%BC%D0%BE%D0%BD%D0%B8%D0%B0%D0%B7.pdf",
+      "path": "C:\\Users\\Malay\\py\\med_assistant\\data\\clinrec_minzdrav\\241_3_Урогенитальный трихомониаз.pdf",
+      "disease": "псориаз"
+     }
+    ]
+   }
+  }
+ ]
+}
