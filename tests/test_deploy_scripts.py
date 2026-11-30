@@ -1,4 +1,5 @@
 import re
+import struct
 import unittest
 from pathlib import Path
 
@@ -208,6 +209,97 @@ class TestZipOpensInExplorer(unittest.TestCase):
         self.assertIn("$NameBytes.GetByteCount($_.FullName) -ge 260", build)
         # two guidelines sharing an id would ship one PDF under both names
         self.assertIn("guidelines sharing a code_version", build)
+
+
+class TestZipShipsWhatTheEngineNeeds(unittest.TestCase):
+    """llama.cpp's binaries import the Visual C++ runtime, which Windows does
+    not ship; the doctor's machine is offline, so app-local copies travel
+    next to llama-server.exe. The licence of the code (MIT) must travel with
+    every copy of it."""
+
+    VC_RUNTIME = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+
+    def test_the_vc_runtime_travels_next_to_the_engine(self):
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        for dll in self.VC_RUNTIME:
+            self.assertIn(dll, build)
+        self.assertIn('Add-Entry $VcRuntimeFiles[$d] "engine/llamacpp/$d" $true', build)
+        # a 32-bit PowerShell sees the 32-bit system folder: refuse, do not ship
+        self.assertIn("if (-not (Test-PeX64 $src))", build)
+        # what an unpacked archive runs is traceable: hashes and versions
+        self.assertIn("vc_runtime", build)
+
+    def test_the_archive_carries_the_licence(self):
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertTrue((REPO / "LICENSE").is_file())
+        self.assertIn("MIT License", (REPO / "LICENSE").read_text(encoding="utf-8"))
+        self.assertIn("Add-Entry (Join-Path $RepoRoot 'LICENSE') 'LICENSE' $true", build)
+        # hidden like every file the doctor does not click, also for an
+        # unpacking tool that drops the attribute
+        self.assertIn("dist-manifest.json LICENSE",
+                      text_of(INTERNAL / "hide_coding_dirs.bat"))
+
+    def test_every_import_of_the_engine_that_windows_lacks_is_shipped(self):
+        # reads the real PE import tables: when a new llama.cpp pin starts
+        # importing another library Windows does not provide, the build's
+        # list of three is no longer enough and this goes red
+        engine = REPO / "engine" / "llamacpp"
+        if not engine.is_dir():
+            self.skipTest("engine\\llamacpp is not installed here (the setup button fetches it)")
+        binaries = sorted(p for p in engine.iterdir() if p.suffix.lower() in (".dll", ".exe"))
+        self.assertTrue(binaries)
+        windows = {"kernel32.dll", "advapi32.dll", "crypt32.dll", "psapi.dll",
+                   "shell32.dll", "ws2_32.dll", "user32.dll", "ntdll.dll",
+                   "ole32.dll", "oleaut32.dll", "gdi32.dll", "setupapi.dll",
+                   "cfgmgr32.dll", "bcrypt.dll", "version.dll", "shlwapi.dll"}
+        beside = {p.name.lower() for p in engine.iterdir()}
+        needed = set()
+        for path in binaries:
+            for dll in pe_imports(path):
+                dll = dll.lower()
+                if (dll not in beside and dll not in windows
+                        and not dll.startswith(("api-ms-win-", "ext-ms-"))):
+                    needed.add(dll)
+        # vulkan-1.dll comes with the graphics driver and is imported by the
+        # optional Vulkan backend only
+        needed.discard("vulkan-1.dll")
+        self.assertEqual(needed, set(self.VC_RUNTIME))
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        for dll in needed:
+            self.assertIn(dll, build)
+
+
+def pe_imports(path):
+    """Names of the DLLs a PE file imports (its import directory)."""
+    b = path.read_bytes()
+    pe = struct.unpack_from("<I", b, 0x3C)[0]
+    assert b[pe:pe + 4] == b"PE\0\0", path.name
+    nsec = struct.unpack_from("<H", b, pe + 6)[0]
+    optsz = struct.unpack_from("<H", b, pe + 20)[0]
+    opt = pe + 4 + 20
+    magic = struct.unpack_from("<H", b, opt)[0]
+    import_rva = struct.unpack_from("<I", b, opt + (96 if magic == 0x10B else 112) + 8)[0]
+    sections = []
+    for k in range(nsec):
+        vsize, va, rsize, ra = struct.unpack_from("<IIII", b, opt + optsz + 40 * k + 8)
+        sections.append((va, max(vsize, rsize), ra))
+    if not import_rva:
+        return []
+
+    def offset(rva):
+        for va, size, ra in sections:
+            if va <= rva < va + size:
+                return rva - va + ra
+        raise ValueError(f"{path.name}: import table outside every section")
+
+    names, at = [], offset(import_rva)
+    while True:
+        name_rva = struct.unpack_from("<I", b, at + 12)[0]
+        if not name_rva:
+            return names
+        start = offset(name_rva)
+        names.append(b[start:b.index(b"\0", start)].decode("ascii"))
+        at += 20
 
 
 if __name__ == "__main__":

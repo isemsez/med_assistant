@@ -25,6 +25,13 @@
     260 bytes, and 21 register names do. The checkout keeps the Ministry's
     names; the app looks a PDF up under both.
 
+    The Visual C++ runtime (vcruntime140.dll, vcruntime140_1.dll,
+    msvcp140.dll) is copied from this machine's system folder next to
+    llama-server.exe: the engine imports it, Windows does not ship it, and
+    the doctor's machine is offline. Their hashes and versions go into the
+    manifest. LICENSE travels at the root, hidden, as the MIT licence of the
+    code requires of every copy.
+
     A stale index, a module the whitelist would drop, a stray data entry or
     an entry name of 260 bytes or more fails the build. The zip is written
     under a temporary name and renamed only after its entry count, its byte
@@ -121,6 +128,23 @@ function Test-Pdf {
         $head = New-Object byte[] 5
         $n = $fs.Read($head, 0, 5)
         return ($n -eq 5 -and [Text.Encoding]::ASCII.GetString($head) -eq '%PDF-')
+    } finally {
+        $fs.Close()
+    }
+}
+function Test-PeX64 {
+    # True when the file is a 64-bit PE (a DLL or an EXE): the Machine field
+    # of the COFF header is 0x8664
+    param([string]$Path)
+    $fs = [IO.File]::OpenRead($Path)
+    try {
+        $br = New-Object IO.BinaryReader($fs)
+        if ($br.ReadUInt16() -ne 0x5A4D) { return $false }
+        $fs.Position = 0x3C
+        $pe = $br.ReadInt32()
+        $fs.Position = $pe
+        if ($br.ReadUInt32() -ne 0x00004550) { return $false }
+        return ($br.ReadUInt16() -eq 0x8664)
     } finally {
         $fs.Close()
     }
@@ -303,9 +327,33 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'not_ready.txt') `
     -Destination (Join-Path $Work 'launcher\not_ready.txt') -Force
 
 $LlamaCppPin = Read-Pin 'llamacpp-pin.txt'
+# llama.cpp's binaries import the Visual C++ runtime (VCRUNTIME140.dll in 50
+# of its files, MSVCP140.dll in 42). Windows does not ship it and the doctor's
+# machine is offline: app-local copies from this machine's system folder
+# travel next to llama-server.exe, so the archive also starts where the
+# redistributable was never installed. The files are added to the entry list
+# below, once Add-Entry exists; a 32-bit PowerShell must not ship the 32-bit
+# system folder's copies.
+$VcRuntimeFiles = [ordered]@{}   # name -> source path on this machine
+$VcRuntime = [ordered]@{}        # name -> sha256 + version, for the manifest
+foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+    $src = Join-Path $env:SystemRoot "System32\$d"
+    if (-not (Test-Path -LiteralPath $src)) {
+        throw "$d not found in the system folder. llama-server needs the Microsoft Visual C++ 2015-2022 runtime (x64): install it on this machine and run again."
+    }
+    if (-not (Test-PeX64 $src)) {
+        throw "$d in the system folder is not a 64-bit file: this PowerShell sees the 32-bit system folder. Run the button from the 64-bit Windows PowerShell."
+    }
+    $VcRuntimeFiles[$d] = $src
+    $VcRuntime[$d] = [ordered]@{
+        sha256  = (Get-Sha256 $src)
+        version = (Get-Item -LiteralPath $src).VersionInfo.FileVersion
+    }
+}
 $Manifest = [ordered]@{
     llamacpp_tag     = $LlamaCppPin.tag
     llamacpp_sha256  = $LlamaCppPin.sha256
+    vc_runtime       = $VcRuntime
     index_stamp      = $IndexStamp
     index_rows       = if ($IndexMetaJson.PSObject.Properties.Name -contains 'rows') {
         @($IndexMetaJson.rows).Count
@@ -354,6 +402,12 @@ function Add-Tree {
 Add-Entry (Join-Path $PSScriptRoot 'README.txt') 'README.txt' $false
 Add-Entry (Join-Path $RepoRoot 'start-stop.bat') 'start-stop.bat' $false
 Add-Entry $VideoSrc $VideoName $false
+# the licence of the code travels with every copy of it; hidden, like every
+# other file the doctor does not click
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'LICENSE'))) {
+    throw "LICENSE not found in the repo root. It is tracked in git: restore it and run again."
+}
+Add-Entry (Join-Path $RepoRoot 'LICENSE') 'LICENSE' $true
 Add-Entry $ManifestPath 'dist-manifest.json' $true
 Add-Entry (Join-Path $Work 'launcher\hide_coding_dirs.bat') 'launcher/hide_coding_dirs.bat' $true
 Add-Entry (Join-Path $Work 'launcher\not_ready.txt') 'launcher/not_ready.txt' $true
@@ -373,8 +427,16 @@ Add-Tree $PySrc 'python' $true {
     return $true
 }
 
-# engine\: llama.cpp (its stamp file is a build marker) and the four model files
-Add-Tree (Join-Path $EngSrc 'llamacpp') 'engine/llamacpp' $true { param($rel) $rel -ne 'STAMP.txt' }
+# engine\: llama.cpp (its stamp file is a build marker) and the four model files.
+# A runtime DLL that already lies in the folder is left to the entry added
+# below, so no name travels twice.
+Add-Tree (Join-Path $EngSrc 'llamacpp') 'engine/llamacpp' $true {
+    param($rel)
+    ($rel -ne 'STAMP.txt') -and -not ($VcRuntimeFiles.Keys -contains $rel)
+}
+foreach ($d in $VcRuntimeFiles.Keys) {
+    Add-Entry $VcRuntimeFiles[$d] "engine/llamacpp/$d" $true
+}
 foreach ($f in 'medgemma1.5-4b-q4km-text-only.gguf', 'bge-m3-f16.gguf',
              'answerer.jinja', 'labeler.jinja') {
     Add-Entry (Join-Path $EngSrc "models\$f") "engine/models/$f" $true
@@ -561,8 +623,9 @@ Write-Host ""
 Write-Host "Done. Built: $ZipPath ($sizeMB MB)"
 Write-Host "dist-manifest: llamacpp $($LlamaCppPin.tag) ($($LlamaCppPin.sha256)), index stamp $IndexStamp"
 Write-Host "Entry names: the longest is $LongestNameBytes bytes (Windows Explorer refuses an archive at 260). Guideline PDFs travel as <code_version>.pdf."
+Write-Host "Visual C++ runtime: vcruntime140.dll, vcruntime140_1.dll and msvcp140.dll travel next to llama-server.exe (hashes and versions in dist-manifest.json). LICENSE travels at the root."
 if ($CanFlag) {
-    Write-Host "Hidden at unpack: python, engine, medassistant, data, launcher and dist-manifest.json carry the Hidden attribute (Explorer and 7-Zip keep it)."
+    Write-Host "Hidden at unpack: python, engine, medassistant, data, launcher, dist-manifest.json and LICENSE carry the Hidden attribute (Explorer and 7-Zip keep it)."
 } else {
     Write-Host "Hidden flags not embedded on this .NET: start-stop.bat hides the technical folders on the doctor's machine anyway."
 }

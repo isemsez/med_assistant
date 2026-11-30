@@ -243,9 +243,19 @@ deploy\2_build_deploy_zip.bat  # the doctor's archive, ~5.5 GB: additionally
   Nothing is designed for updating an installed copy: the doctor's README
   (`deploy/internal/README.txt`) says to extract a new archive into a new
   folder.
+- Also in the archive (owner decision): the Visual C++ runtime next to the
+  engine — `engine\llamacpp\vcruntime140.dll`, `vcruntime140_1.dll`,
+  `msvcp140.dll`, copied from the build machine's System32, hashes and
+  versions in `dist-manifest.json` — because 50 engine files import it,
+  Windows does not ship it, and the doctor's machine is offline. A 32-bit
+  copy (a 32-bit PowerShell sees SysWOW64) fails the build, and a test
+  reads the engine's import tables: a pin that needs one more library
+  Windows lacks goes red. `LICENSE` (MIT: the licence travels with every
+  copy of the code) rides at the root, hidden.
 - The technical folders (`python`, `engine`, `medassistant`, `data`,
-  `launcher`) and `dist-manifest.json` are Hidden in the archive itself:
-  every entry carries its DOS attributes in the low byte, where Explorer
+  `launcher`) and `dist-manifest.json` and `LICENSE` are Hidden in the
+  archive itself: every entry carries its DOS attributes in the low byte,
+  where Explorer
   and 7-Zip read them (the upper 16 bits are ignored by both), so an
   unpack with either hides them at once. `launcher\hide_coding_dirs.bat`
   (run by `start-stop.bat`) repeats it for tools that drop attributes. The
