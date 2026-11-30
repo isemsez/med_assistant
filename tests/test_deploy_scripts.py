@@ -128,7 +128,9 @@ class TestModelNamesAgree(unittest.TestCase):
 
     def test_chat_model_pin(self):
         from medassistant import launcher
-        pin = dict(re.findall(r"(?m)^(\w+)=(.+)$",
+        # a checkout may have Windows line endings (GitHub Actions has): a
+        # value must not end with the carriage return
+        pin = dict(re.findall(r"(?m)^(\w+)=([^\r\n]+)",
                               text_of(INTERNAL / "chat-model-pin.txt")))
         self.assertEqual(launcher.GGUF.name, pin["result_name"])
         self.assertEqual(launcher.GGUF.parent.relative_to(launcher.ROOT).as_posix(),

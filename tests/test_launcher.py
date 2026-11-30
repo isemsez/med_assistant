@@ -51,6 +51,12 @@ class TestGpuPatternClassification(unittest.TestCase):
 
 
 class TestDecideBackend(unittest.TestCase):
+    def _decide(self):
+        # decide_backend prints Russian console lines: they must not reach a
+        # stdout that cannot encode Cyrillic (GitHub Actions keeps cp1252)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return launcher.decide_backend()
+
     def test_force_cpu_wins(self):
         with mock.patch.object(launcher, "adapter_names", return_value=["NVIDIA GeForce RTX 4060"]):
             self.assertEqual(launcher.decide_backend(force_cpu=True), "cpu")
@@ -66,16 +72,16 @@ class TestDecideBackend(unittest.TestCase):
     def test_dgp_picks_gpu(self):
         with mock.patch.object(launcher, "adapter_names",
                                return_value=["NVIDIA GeForce RTX 4060"]):
-            self.assertEqual(launcher.decide_backend(), "gpu")
+            self.assertEqual(self._decide(), "gpu")
 
     def test_igpu_only_picks_cpu(self):
         with mock.patch.object(launcher, "adapter_names",
                                return_value=["Intel(R) Arc(TM) Graphics"]):
-            self.assertEqual(launcher.decide_backend(), "cpu")
+            self.assertEqual(self._decide(), "cpu")
 
     def test_no_adapter_picks_cpu(self):
         with mock.patch.object(launcher, "adapter_names", return_value=[]):
-            self.assertEqual(launcher.decide_backend(), "cpu")
+            self.assertEqual(self._decide(), "cpu")
 
 
 class TestAdapterNames(unittest.TestCase):
