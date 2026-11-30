@@ -19,10 +19,17 @@
     docs\example_chats by scripts\example_chats.py: the example conversations
     exactly as shipped, never the developer's own chats.
 
-    A stale index, a module the whitelist would drop or a stray data entry
-    fails the build. The zip is written under a temporary name and renamed
-    only after its entry count, its byte count and the Hidden attributes of
-    its technical folders match what was added.
+    In the archive a guideline PDF travels under its short name
+    <code_version>.pdf instead of the Ministry's file name (owner decision):
+    Windows Explorer refuses a whole archive in which one entry name reaches
+    260 bytes, and 21 register names do. The checkout keeps the Ministry's
+    names; the app looks a PDF up under both.
+
+    A stale index, a module the whitelist would drop, a stray data entry or
+    an entry name of 260 bytes or more fails the build. The zip is written
+    under a temporary name and renamed only after its entry count, its byte
+    count and the Hidden attributes of its technical folders match what was
+    added.
 
 .PARAMETER ZipName
     File name of the archive. Default: medassistant.zip.
@@ -333,13 +340,17 @@ function Add-Entry {
     })
 }
 function Add-Tree {
-    # every file below a folder; $Keep receives the path relative to it.
+    # every file below a folder; $Keep receives the path relative to it and
+    # decides whether it ships, $Name (optional) turns that path into the
+    # entry name under $Rel.
     # (PowerShell variable names are case-insensitive: $Rel and $rel would be
     # one variable, so the relative path is called $under.)
-    param([string]$Source, [string]$Rel, [bool]$Hidden, [scriptblock]$Keep)
+    param([string]$Source, [string]$Rel, [bool]$Hidden, [scriptblock]$Keep, [scriptblock]$Name)
     foreach ($f in Get-ChildItem -LiteralPath $Source -Recurse -File -Force) {
         $under = $f.FullName.Substring($Source.Length + 1).Replace('\', '/')
-        if ((& $Keep $under)) { Add-Entry $f.FullName "$Rel/$under" $Hidden }
+        if (-not (& $Keep $under)) { continue }
+        if ($Name) { $under = [string](& $Name $under) }
+        Add-Entry $f.FullName "$Rel/$under" $Hidden
     }
 }
 
@@ -392,14 +403,35 @@ foreach ($m in $AppModules) { Add-Entry (Join-Path $AppSrc $m) "medassistant/$m"
 Add-Entry (Join-Path $AppSrc 'server\__init__.py') 'medassistant/server/__init__.py' $true
 Add-Tree (Join-Path $AppSrc 'server\static') 'medassistant/server/static' $true { param($rel) $true }
 
-# data\: the whitelist, plus the chat list written above
+# --- data\: the whitelist, plus the chat list written above -------------------
+# A guideline PDF ships as <code_version>.pdf (owner decision): Windows
+# Explorer refuses a whole archive in which one entry name reaches 260 bytes,
+# and the Ministry's names of 21 guidelines do (220 Cyrillic letters are 361
+# bytes). The checkout keeps those names - only the archive's entry name
+# changes, and the app looks a PDF up under both (appendix.pdf_link). A file
+# of the folder that is not in the register keeps its name.
+$ShortPdf = @{}
+foreach ($row in $DocsMeta) { $ShortPdf[$row.file] = "$($row.code_version).pdf" }
+$ShortNames = @($DocsMeta | ForEach-Object { "$($_.code_version).pdf" })
+if (@($ShortNames | Sort-Object -Unique).Count -ne $ShortNames.Count) {
+    throw ("the register has guidelines sharing a code_version: the archive names a PDF <code_version>.pdf, so they would overwrite each other. Fix data\docs_meta.json.")
+}
+$ByShortName = {
+    param($rel)
+    if ($ShortPdf.ContainsKey($rel)) { return $ShortPdf[$rel] }
+    return $rel
+}
 foreach ($w in $DataWhitelist) {
     $src = Join-Path $DataSrc $w
     if (-not (Test-Path -LiteralPath $src)) {
         throw "whitelisted data entry missing: data\$w"
     }
     if ((Get-Item -LiteralPath $src).PSIsContainer) {
-        Add-Tree $src "data/$w" $true { param($rel) $true }
+        if ($w -eq 'clinrec_minzdrav') {
+            Add-Tree $src "data/$w" $true -Keep { param($rel) $true } -Name $ByShortName
+        } else {
+            Add-Tree $src "data/$w" $true { param($rel) $true }
+        }
     } else {
         Add-Entry $src "data/$w" $true
     }
@@ -488,6 +520,7 @@ if ($CanFlag) {
     }
 }
 $Check = [System.IO.Compression.ZipFile]::OpenRead($TmpZip)
+$NameBytes = [Text.Encoding]::UTF8
 try {
     $Packed = @($Check.Entries | Where-Object { -not $_.FullName.EndsWith('/') })
     $PackedBytes = [int64](($Packed | Measure-Object -Property Length -Sum).Sum)
@@ -495,6 +528,16 @@ try {
         throw ("zip integrity check failed: {0} file entries / {1} bytes against {2} / {3}: the archive is incomplete and was NOT renamed to {4}." -f
             $Packed.Count, $PackedBytes, $Entries.Count, $TotalBytes, $ZipName)
     }
+    # Windows Explorer refuses the WHOLE archive when one entry name is 260
+    # bytes or more (the path inside the archive, UTF-8: Cyrillic is two
+    # bytes a letter): the doctor's default unpacker would call it invalid.
+    $TooLong = @($Check.Entries | Where-Object { $NameBytes.GetByteCount($_.FullName) -ge 260 })
+    if ($TooLong.Count -gt 0) {
+        throw ("zip integrity check failed: {0} entry names reach 260 bytes, and Windows Explorer refuses a whole archive over one (first: {1}, {2} bytes): the archive was NOT renamed to {3}." -f
+            $TooLong.Count, $TooLong[0].FullName, $NameBytes.GetByteCount($TooLong[0].FullName), $ZipName)
+    }
+    $LongestNameBytes = ($Check.Entries | ForEach-Object { $NameBytes.GetByteCount($_.FullName) } |
+        Measure-Object -Maximum).Maximum
     if ($CanFlag) {
         $Wrong = @($Check.Entries | Where-Object {
             $HiddenNames.Contains($_.FullName) -ne (($_.ExternalAttributes -band $HiddenDosBit) -ne 0)
@@ -515,6 +558,7 @@ $sizeMB = [math]::Round((Get-Item -LiteralPath $ZipPath).Length / 1MB, 2)
 Write-Host ""
 Write-Host "Done. Built: $ZipPath ($sizeMB MB)"
 Write-Host "dist-manifest: llamacpp $($LlamaCppPin.tag) ($($LlamaCppPin.sha256)), index stamp $IndexStamp"
+Write-Host "Entry names: the longest is $LongestNameBytes bytes (Windows Explorer refuses an archive at 260). Guideline PDFs travel as <code_version>.pdf."
 if ($CanFlag) {
     Write-Host "Hidden at unpack: python, engine, medassistant, data, launcher and dist-manifest.json carry the Hidden attribute (Explorer and 7-Zip keep it)."
 } else {

@@ -145,6 +145,12 @@ Empty after `EXTRACT_DENYLIST` counts as empty.
   corpus — a developer's checkout has none. Stored turns (the example
   chats, older rows) are relinked when read (`appendix.relink`); the stored
   payload itself is never rewritten.
+- In the archive a guideline PDF travels under its short name
+  `<code_version>.pdf`, and the app looks a PDF up under the Ministry's file
+  name first, then under the short one (`appendix.short_pdf_name`). Owner
+  decision: Windows Explorer refuses a whole archive in which one entry name
+  reaches 260 bytes, and 21 Ministry names do; the build fails on such a
+  name. A checkout keeps the Ministry's names.
 
 ## Manual pdf queries (architecture.md §8)
 

@@ -1,17 +1,26 @@
 """Renderer: picked guideline ids -> appendix block; failure notes (architecture.md §3[5], §5).
 
 Pure Python. ids -> docs_meta -> guideline links: the local PDF when it is on
-disk (CLINREC_DIR, served by the chat server at /data/pdf), else the
-Ministry's address from the register. The appendix is appended under the
-untouched raw answer as a verification block for the physician.
+disk (CLINREC_DIR, served by the chat server at /data/pdf, stored under the
+register's file name or under the short <code_version>.pdf of the deploy
+archive), else the Ministry's address from the register. The appendix is
+appended under the untouched raw answer as a verification block for the
+physician.
 """
 
+import re
 from pathlib import Path
 from urllib.parse import quote
 
 from .select_cache import norm_disease
 
 PDF_URL_PREFIX = "/data/pdf/"
+
+# The deploy archive stores a guideline PDF under its short name
+# <code_version>.pdf: Windows Explorer refuses a whole archive in which one
+# entry name reaches 260 bytes, and the Ministry's names of some guidelines
+# do. A checkout keeps the Ministry's names, so both are looked up.
+_SHORT_NAME_OK = re.compile(r"[A-Za-z0-9_]+\Z")
 
 # Register audience enum (docs_meta `age`) — ONE definition: the
 # select-prompt markers, the pair-completion guard and the «, дети»
@@ -60,15 +69,23 @@ def file_title(file, code_version):
     return stem[len(prefix):] if stem.startswith(prefix) else stem
 
 
+def short_pdf_name(code_version):
+    """'<code_version>.pdf' — the name the deploy archive stores a guideline
+    PDF under. None for an id that would not make a plain file name."""
+    cv = code_version if isinstance(code_version, str) else ""
+    return f"{cv}.pdf" if _SHORT_NAME_OK.match(cv) else None
+
+
 def pdf_link(code_version, meta, clinrec_dir=None):
     """{code_version, name, url[, path]} of one guideline for the machine it
     is asked on.
 
-    clinrec_dir given: the PDF is looked up on disk — found: the local link
-    the chat server serves (/data/pdf) plus the absolute path (CLI/audit
-    text); missing: the Ministry's address from the register and no path.
-    clinrec_dir None: no disk access, the local link shape only. Rows
-    without `file` fall back to the register name/url.
+    clinrec_dir given: the PDF is looked up on disk, under the register's
+    file name first and then under the short name (short_pdf_name) — found:
+    the local link the chat server serves (/data/pdf) plus the absolute path
+    (CLI/audit text); missing: the Ministry's address from the register and
+    no path. clinrec_dir None: no disk access, the local link shape only.
+    Rows without `file` fall back to the register name/url.
     """
     file = (meta.get("file") or "").strip()
     name = file_title(file, code_version) or (meta.get("name") or "").strip()
@@ -76,14 +93,15 @@ def pdf_link(code_version, meta, clinrec_dir=None):
             "url": meta.get("url") or ""}
     if not file:
         return pick
-    pick["url"] = PDF_URL_PREFIX + quote(file)
     if clinrec_dir is None:
+        pick["url"] = PDF_URL_PREFIX + quote(file)
         return pick
-    path = Path(clinrec_dir) / file
-    if path.is_file():
-        pick["path"] = str(path)
-    else:
-        pick["url"] = (meta.get("url") or "").strip()  # the Ministry's copy
+    for candidate in (file, short_pdf_name(code_version)):
+        if candidate and (Path(clinrec_dir) / candidate).is_file():
+            pick["url"] = PDF_URL_PREFIX + quote(candidate)
+            pick["path"] = str(Path(clinrec_dir) / candidate)
+            return pick
+    pick["url"] = (meta.get("url") or "").strip()  # the Ministry's copy
     return pick
 
 

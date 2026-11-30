@@ -487,7 +487,11 @@ final answer = raw answer + appendix block (links to official PDFs only)
   follows the machine (owner decision): a PDF on disk
   (`data/clinrec_minzdrav/`, one file per register entry) is served by the
   chat server at `/data/pdf`; a missing one links to the Ministry's address
-  from the register. Only the zip build downloads the corpus — a developer's
+  from the register. The file is looked up under the register's file name and
+  then under the short `<code_version>.pdf` — the name the deploy archive
+  stores it under, because Windows Explorer refuses a whole archive in which
+  one entry name reaches 260 bytes and 21 register names do (a checkout keeps
+  the register names). Only the zip build downloads the corpus — a developer's
   checkout has none. Stored turns (the example chats, older rows) are
   relinked when read; the stored payload itself is never rewritten.
 - Guideline display names come from the PDF file name (textual part after the

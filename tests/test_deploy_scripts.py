@@ -178,5 +178,25 @@ class TestZipHidesTechnicalFoldersAtUnpack(unittest.TestCase):
         self.assertIn("$entry.ExternalAttributes = if ($item.Hidden) { $DosHiddenFile } else { $DosFile }", build)
 
 
+class TestZipOpensInExplorer(unittest.TestCase):
+    """Windows Explorer refuses a whole archive over one entry name of 260
+    bytes, and the Ministry's names of 21 guidelines reach it. The archive
+    stores a guideline PDF under its short name <code_version>.pdf; the app
+    looks a PDF up under both names (tests/test_appendix.py)."""
+
+    def test_guideline_pdfs_travel_under_their_short_name(self):
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertIn('$ShortPdf[$row.file] = "$($row.code_version).pdf"', build)
+        self.assertIn("-Name $ByShortName", build)
+        # the mapping must be applied to the corpus folder and nothing else
+        self.assertIn("if ($w -eq 'clinrec_minzdrav') {", build)
+
+    def test_build_fails_on_a_name_explorer_refuses(self):
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertIn("$NameBytes.GetByteCount($_.FullName) -ge 260", build)
+        # two guidelines sharing an id would ship one PDF under both names
+        self.assertIn("guidelines sharing a code_version", build)
+
+
 if __name__ == "__main__":
     unittest.main()
