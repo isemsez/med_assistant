@@ -35,9 +35,6 @@
     File name of the archive. Default: medassistant.zip.
 .PARAMETER ZipDir
     Folder to write the archive to. Default: the repo root.
-.PARAMETER CompressionLevel
-    For text and code. .gguf and .pdf are stored uncompressed whatever this
-    says: they are compressed formats already - minutes saved, nothing gained.
 
 .EXAMPLE
     deploy\2_build_deploy_zip.bat
@@ -323,7 +320,6 @@ $ManifestPath = Join-Path $Work 'dist-manifest.json'
     (New-Object System.Text.UTF8Encoding($false)))
 
 # --- the entry list: every file of the archive, from whitelists ---------------
-# Stored uncompressed: already-compressed formats, the bulk of the archive.
 function Get-EntryLevel {
     param([string]$Rel)
     if ($Rel -match '\.(gguf|pdf)$') { return 'NoCompression' }

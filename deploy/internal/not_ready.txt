@@ -1,1 +1,1 @@
-Программа не готова: нет python\python.exe. Распакуйте medassistant.zip заново в короткий путь, например C:\med_assistant.
+Программа не готова: нет python\python.exe. Распакуйте medassistant.zip заново, например в C:\med_assistant.

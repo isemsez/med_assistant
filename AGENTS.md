@@ -237,7 +237,7 @@ deploy\2_build_deploy_zip.bat  # the doctor's archive, ~5.5 GB: additionally
   complete one as is (`-Force` rebuilds), and takes packages from pypi.org
   or, where it does not answer, from the first public mirror in the
   script's list (`-IndexUrl` replaces it).
-- Target machine: extract `medassistant.zip` into a short path (e.g.
+- Target machine: extract `medassistant.zip` into a folder (e.g.
   `C:\med_assistant`; the archive's top folder is `med_assistant\`), then
   double-click `start-stop.bat`. No Docker, no internet, no prerequisites.
   Nothing is designed for updating an installed copy: the doctor's README
@@ -314,7 +314,7 @@ is the only supported backend (owner decision). Three processes, started by
 .\python\python.exe -m medassistant.launcher --canary        # force the startup canary
 .\python\python.exe -m medassistant.launcher --force-cpu     # -ngl 0 regardless of GPU
 .\python\python.exe -m medassistant.launcher --force-gpu     # system-default layers
-start-stop.bat                                  # target machine (short path)
+start-stop.bat                                  # target machine
 ```
 
 Launch modes (owner decision): a BARE invocation is a hand-clicked run —
