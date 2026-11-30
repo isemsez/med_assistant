@@ -469,6 +469,7 @@ $CanFlag = [System.IO.Compression.ZipArchiveEntry].GetProperty('ExternalAttribut
 $DosFile       = [int]0x20    # FILE_ATTRIBUTE_ARCHIVE
 $DosHiddenFile = [int]0x22    # ... | FILE_ATTRIBUTE_HIDDEN
 $DosHiddenDir  = [int]0x12    # FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN
+$DosDir        = [int]0x10    # FILE_ATTRIBUTE_DIRECTORY
 $HiddenDosBit  = [int]0x2     # FILE_ATTRIBUTE_HIDDEN
 
 Write-Host ""
@@ -480,6 +481,11 @@ $Clock = [System.Diagnostics.Stopwatch]::StartNew()
 $Archive = [System.IO.Compression.ZipFile]::Open($TmpZip,
     [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
 try {
+    # The top folder has an entry of its own, visible: without one a viewer
+    # makes it up from its first child, and the first child is a hidden
+    # folder (Total Commander then shows med_assistant as hidden).
+    $e = $Archive.CreateEntry("$Top/", [System.IO.Compression.CompressionLevel]::NoCompression)
+    if ($CanFlag) { $e.ExternalAttributes = $DosDir }
     foreach ($dir in 'python', 'engine', 'medassistant', 'data', 'launcher') {
         $e = $Archive.CreateEntry("$Top/$dir/", [System.IO.Compression.CompressionLevel]::NoCompression)
         if ($CanFlag) { $e.ExternalAttributes = $DosHiddenDir }

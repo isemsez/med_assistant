@@ -248,7 +248,10 @@ deploy\2_build_deploy_zip.bat  # the doctor's archive, ~5.5 GB: additionally
   every entry carries its DOS attributes in the low byte, where Explorer
   and 7-Zip read them (the upper 16 bits are ignored by both), so an
   unpack with either hides them at once. `launcher\hide_coding_dirs.bat`
-  (run by `start-stop.bat`) repeats it for tools that drop attributes.
+  (run by `start-stop.bat`) repeats it for tools that drop attributes. The
+  top folder `med_assistant\` has an entry of its own, visible: without one
+  a viewer makes it up from its first child, a hidden folder (Total
+  Commander shows it hidden).
 
 Typed commands, for development (the first is what `start-stop.bat` runs):
 

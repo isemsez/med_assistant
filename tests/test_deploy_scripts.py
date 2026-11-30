@@ -177,6 +177,18 @@ class TestZipHidesTechnicalFoldersAtUnpack(unittest.TestCase):
         self.assertIn("the Hidden attribute is wrong on", build)
         self.assertIn("$entry.ExternalAttributes = if ($item.Hidden) { $DosHiddenFile } else { $DosFile }", build)
 
+    def test_the_top_folder_has_an_entry_of_its_own(self):
+        # without one a viewer makes the top folder up from its first child,
+        # and that is a hidden folder: Total Commander then shows
+        # med_assistant as hidden
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertRegex(build, r"\$DosDir\s*=\s*\[int\]0x10\b")   # Directory
+        self.assertIn('$e = $Archive.CreateEntry("$Top/", [System.IO.Compression.CompressionLevel]::NoCompression)', build)
+        self.assertIn("if ($CanFlag) { $e.ExternalAttributes = $DosDir }", build)
+        # first in the archive, before the hidden folder entries
+        self.assertLess(build.index('CreateEntry("$Top/",'),
+                        build.index('CreateEntry("$Top/$dir/"'))
+
 
 class TestZipOpensInExplorer(unittest.TestCase):
     """Windows Explorer refuses a whole archive over one entry name of 260
