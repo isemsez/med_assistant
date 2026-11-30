@@ -237,6 +237,12 @@ deploy\2_build_deploy_zip.bat  # the doctor's archive, ~5.5 GB: additionally
   Nothing is designed for updating an installed copy: the doctor's README
   (`deploy/internal/README.txt`) says to extract a new archive into a new
   folder.
+- The technical folders (`python`, `engine`, `medassistant`, `data`,
+  `launcher`) and `dist-manifest.json` are Hidden in the archive itself:
+  every entry carries its DOS attributes in the low byte, where Explorer
+  and 7-Zip read them (the upper 16 bits are ignored by both), so an
+  unpack with either hides them at once. `launcher\hide_coding_dirs.bat`
+  (run by `start-stop.bat`) repeats it for tools that drop attributes.
 
 Typed commands, for development (the first is what `start-stop.bat` runs):
 

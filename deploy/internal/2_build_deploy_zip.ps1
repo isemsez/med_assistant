@@ -21,7 +21,8 @@
 
     A stale index, a module the whitelist would drop or a stray data entry
     fails the build. The zip is written under a temporary name and renamed
-    only after its entry count and byte count match what was added.
+    only after its entry count, its byte count and the Hidden attributes of
+    its technical folders match what was added.
 
 .PARAMETER ZipName
     File name of the archive. Default: medassistant.zip.
@@ -289,7 +290,8 @@ $Sessions = Join-Path $Work 'sessions.sqlite'
 & $PythonExe -I (Join-Path $PSScriptRoot 'scripts\example_chats.py') build --out $Sessions
 Assert-Python 'writing the example chats'
 
-# launcher\: re-hides the technical folders after an Explorer extract
+# launcher\: the archive already hides the technical folders; this repeats
+# it for whatever an unpacking tool dropped (start-stop.bat runs it)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hide_coding_dirs.bat') `
     -Destination (Join-Path $Work 'launcher\hide_coding_dirs.bat') -Force
 # the one Russian line start-stop.bat prints when python\ is missing
@@ -426,14 +428,20 @@ if ($ZipDrive.AvailableFreeSpace -lt $Need) {
         $ZipDrive.Name, ($ZipDrive.AvailableFreeSpace / 1GB), ($Need / 1GB), ($TotalBytes / 1GB))
 }
 
-# Hidden flags: the technical folders and dist-manifest.json. Archivers that
-# restore attributes from the zip flag these directly (the attributes live in
-# the DOS field of the external attributes, bits 16-31); Explorer extracts
-# rely on launcher\hide_coding_dirs.bat, which start-stop.bat runs.
+# File attributes: every entry carries DOS attributes the way Windows
+# Explorer and 7-Zip write them, in the LOW byte of the external attributes
+# (0x20 Archive on a file, 0x10 Directory, 0x2 Hidden), and both read them
+# back from there. The technical folders and dist-manifest.json add Hidden,
+# so an unpack with Explorer ("Extract All", a drag out of the archive) or
+# with 7-Zip leaves them hidden at once. The upper 16 bits (the PKZIP/NTFS
+# placement) are ignored by both: nothing is written there. A tool that
+# drops attributes altogether is covered by launcher\hide_coding_dirs.bat.
 # On a .NET older than 4.7 the property is read-only: the flags are skipped.
 $CanFlag = [System.IO.Compression.ZipArchiveEntry].GetProperty('ExternalAttributes').CanWrite
-$FileHidden = [int]0x20000      # FILE_ATTRIBUTE_HIDDEN   in the DOS field
-$DirHidden  = [int]0xA0000      # ... or FILE_ATTRIBUTE_DIRECTORY
+$DosFile       = [int]0x20    # FILE_ATTRIBUTE_ARCHIVE
+$DosHiddenFile = [int]0x22    # ... | FILE_ATTRIBUTE_HIDDEN
+$DosHiddenDir  = [int]0x12    # FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN
+$HiddenDosBit  = [int]0x2     # FILE_ATTRIBUTE_HIDDEN
 
 Write-Host ""
 Write-Host "Packing $($Entries.Count) files, $([math]::Round($TotalBytes / 1GB, 2)) GB uncompressed..."
@@ -446,14 +454,16 @@ $Archive = [System.IO.Compression.ZipFile]::Open($TmpZip,
 try {
     foreach ($dir in 'python', 'engine', 'medassistant', 'data', 'launcher') {
         $e = $Archive.CreateEntry("$Top/$dir/", [System.IO.Compression.CompressionLevel]::NoCompression)
-        if ($CanFlag) { $e.ExternalAttributes = $DirHidden }
+        if ($CanFlag) { $e.ExternalAttributes = $DosHiddenDir }
     }
     $n = 0
     foreach ($item in $Entries) {
         $level = [System.IO.Compression.CompressionLevel]$item.Level
         $entry = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
             $Archive, $item.Source, "$Top/$($item.Rel)", $level)
-        if ($CanFlag -and $item.Hidden) { $entry.ExternalAttributes = $FileHidden }
+        if ($CanFlag) {
+            $entry.ExternalAttributes = if ($item.Hidden) { $DosHiddenFile } else { $DosFile }
+        }
         $n++
         if ($n % 250 -eq 0) { Write-Host "  $n of $($Entries.Count)" }
     }
@@ -466,6 +476,17 @@ Write-Host "Zip written in $([math]::Round($Clock.Elapsed.TotalSeconds, 1)) s."
 # --- integrity check ----------------------------------------------------------
 # The archive is renamed to its final name only once it holds exactly what
 # was added: a write that died midway (disk full) loses its central directory.
+if ($CanFlag) {
+    # the entries that must come out of an unpack hidden, and only those:
+    # README.txt, start-stop.bat and the video are what the doctor clicks
+    $HiddenNames = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($dir in 'python', 'engine', 'medassistant', 'data', 'launcher') {
+        [void]$HiddenNames.Add("$Top/$dir/")
+    }
+    foreach ($item in $Entries) {
+        if ($item.Hidden) { [void]$HiddenNames.Add("$Top/$($item.Rel)") }
+    }
+}
 $Check = [System.IO.Compression.ZipFile]::OpenRead($TmpZip)
 try {
     $Packed = @($Check.Entries | Where-Object { -not $_.FullName.EndsWith('/') })
@@ -473,6 +494,15 @@ try {
     if (($Packed.Count -ne $Entries.Count) -or ($PackedBytes -ne $TotalBytes)) {
         throw ("zip integrity check failed: {0} file entries / {1} bytes against {2} / {3}: the archive is incomplete and was NOT renamed to {4}." -f
             $Packed.Count, $PackedBytes, $Entries.Count, $TotalBytes, $ZipName)
+    }
+    if ($CanFlag) {
+        $Wrong = @($Check.Entries | Where-Object {
+            $HiddenNames.Contains($_.FullName) -ne (($_.ExternalAttributes -band $HiddenDosBit) -ne 0)
+        })
+        if ($Wrong.Count -gt 0) {
+            throw ("zip integrity check failed: the Hidden attribute is wrong on {0} entries (first: {1}): the archive was NOT renamed to {2}." -f
+                $Wrong.Count, $Wrong[0].FullName, $ZipName)
+        }
     }
 } finally {
     $Check.Dispose()
@@ -486,7 +516,7 @@ Write-Host ""
 Write-Host "Done. Built: $ZipPath ($sizeMB MB)"
 Write-Host "dist-manifest: llamacpp $($LlamaCppPin.tag) ($($LlamaCppPin.sha256)), index stamp $IndexStamp"
 if ($CanFlag) {
-    Write-Host "Hidden internals: python, engine, medassistant, data, launcher and dist-manifest.json carry the Hidden flag."
+    Write-Host "Hidden at unpack: python, engine, medassistant, data, launcher and dist-manifest.json carry the Hidden attribute (Explorer and 7-Zip keep it)."
 } else {
     Write-Host "Hidden flags not embedded on this .NET: start-stop.bat hides the technical folders on the doctor's machine anyway."
 }

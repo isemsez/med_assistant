@@ -155,5 +155,28 @@ class TestModelNamesAgree(unittest.TestCase):
         self.assertIn("$Client.DownloadFile($row.url, $dst)", build)
 
 
+class TestZipHidesTechnicalFoldersAtUnpack(unittest.TestCase):
+    """The archive carries the Hidden attribute, so an unpack with Explorer
+    ("Extract All", a drag out of the archive) or with 7-Zip hides the
+    technical folders at once. Both read it from the LOW byte of the entry
+    and ignore the upper 16 bits: written there, nothing comes out hidden
+    while the build still reports the flags as embedded."""
+
+    def test_attributes_sit_in_the_low_byte(self):
+        # the values Explorer and 7-Zip write themselves
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertRegex(build, r"\$DosFile\s*=\s*\[int\]0x20\b")        # Archive
+        self.assertRegex(build, r"\$DosHiddenFile\s*=\s*\[int\]0x22\b")  # Archive | Hidden
+        self.assertRegex(build, r"\$DosHiddenDir\s*=\s*\[int\]0x12\b")   # Directory | Hidden
+        self.assertNotRegex(build, r"-shl\s+16|0x[0-9A-Fa-f]{2}0000\b")  # the ignored upper bits
+
+    def test_build_reads_the_attribute_back(self):
+        # the archive gets its final name only when every technical entry
+        # carries the attribute and the three visible files do not
+        build = text_of(INTERNAL / "2_build_deploy_zip.ps1")
+        self.assertIn("the Hidden attribute is wrong on", build)
+        self.assertIn("$entry.ExternalAttributes = if ($item.Hidden) { $DosHiddenFile } else { $DosFile }", build)
+
+
 if __name__ == "__main__":
     unittest.main()

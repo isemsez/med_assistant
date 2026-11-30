@@ -1,7 +1,8 @@
 @echo off
-rem Idempotent: re-hide everything except start-stop.bat, README.txt and
-rem the video presentation after unpacking so Explorer extracts give the
-rem doctor a one-click folder.
+rem Idempotent: hide everything except start-stop.bat, README.txt and the
+rem video presentation, so the doctor gets a one-click folder. The archive
+rem already carries the Hidden attribute; this repeats it for whatever an
+rem unpacking tool dropped.
 rem Covers launcher, data, engine (llama.cpp and the models), python,
 rem medassistant, logs - dist-manifest.json too; logs exists only after the
 rem first run. Safe to run repeatedly.
