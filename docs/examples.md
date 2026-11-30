@@ -79,8 +79,8 @@ curl -s -X POST $BASE/api/verdicts -H "Content-Type: application/json" \
 ## 4. CLI-эквиваленты
 
 ```powershell
-python -m medassistant ask --question "Какие критерии диагностики ХСН?" --save
-python -m medassistant ask --question "pdf ХСН"
-python -m medassistant ask --question "Что с одышкой?" --card Иванова_МП.амбулаторная_карта.md
-python -m medassistant search --name "ХСН"     # отладка поиска: варианты + топ-5
+.\python\python.exe -m medassistant ask --question "Какие критерии диагностики ХСН?" --save
+.\python\python.exe -m medassistant ask --question "pdf ХСН"
+.\python\python.exe -m medassistant ask --question "Что с одышкой?" --card Иванова_МП.амбулаторная_карта.md
+.\python\python.exe -m medassistant search --name "ХСН"     # отладка поиска: варианты + топ-5
 ```
