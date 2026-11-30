@@ -271,5 +271,158 @@ class TestBuildIndex(unittest.TestCase):
         self.assertIn("не загрузилась", err.getvalue())
 
 
+class _Dead:
+    """A process that ended right after it started."""
+    returncode = 1
+
+    def poll(self):
+        return 1
+
+
+class _Clock:
+    """time.monotonic: the given moments in order, then the last one."""
+
+    def __init__(self, *moments):
+        self.moments, self.now = list(moments), 0.0
+
+    def monotonic(self):
+        if self.moments:
+            self.now = self.moments.pop(0)
+        return self.now
+
+
+class TestAutomaticCpuFallback(unittest.TestCase):
+    """A GPU start that fails is retried once on the CPU (owner decision:
+    the doctor's fallback is automatic); --force-gpu keeps it final. The
+    servers are fakes: a port that is open, a model that answers on demand
+    and a process that dies when told to."""
+
+    def setUp(self):
+        self.started, self.killed, self.exits = [], [], []
+        self.dead = set()     # pids that end right after starting
+        self.not_ready = 0    # /health answers "not ready" this many times
+        self.up = False       # the trio's ports: closed until it is spawned
+        self.out, self.err = io.StringIO(), io.StringIO()
+
+        def start(cmd, out, err, cwd):
+            pid = 7000 + len(self.started)
+            self.started.append(cmd)
+            if pid in self.dead:
+                launcher._CHILDREN[pid] = _Dead()
+            if len(self.started) % len(launcher.SERVERS) == 0:
+                self.up = True
+            return pid
+
+        def ready(port):
+            if self.not_ready:
+                self.not_ready -= 1
+                return False
+            return True
+
+        def kill(pid):
+            self.killed.append(pid)
+            self.up = False
+
+        def quit(code=0, pause=0.0):
+            self.exits.append(code)
+            raise SystemExit(code)
+
+        self._quit = quit
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        for patched in (
+            mock.patch.object(launcher, "port_open", side_effect=lambda port: self.up),
+            mock.patch.object(launcher, "model_ready", side_effect=ready),
+            mock.patch.object(launcher, "start_detached", side_effect=start),
+            mock.patch.object(launcher, "_kill", side_effect=kill),
+            mock.patch.object(launcher, "wait_port_closed", return_value=True),
+            mock.patch.object(launcher, "boot_log", side_effect=lambda *a: "log"),
+            mock.patch.object(launcher, "prune_boot_logs"),
+            mock.patch.object(launcher.time, "sleep"),
+            mock.patch.dict(launcher._CHILDREN, {}, clear=True),
+            contextlib.redirect_stdout(self.out),
+            contextlib.redirect_stderr(self.err),
+        ):
+            stack.enter_context(patched)
+
+    def _run(self, backend="gpu", allow_fallback=True):
+        """(exits) of one start_servers call: [] when the trio came up."""
+        try:
+            launcher.start_servers(backend, "stamp", self._quit,
+                                   allow_fallback=allow_fallback)
+        except SystemExit:
+            pass
+        return self.exits
+
+    def test_a_server_that_dies_on_the_gpu_restarts_the_trio_on_the_cpu(self):
+        self.dead = {7000}
+        self._run()
+        self.assertEqual(self.exits, [])
+        self.assertEqual(len(self.started), 6)
+        for cmd in self.started[:3]:
+            self.assertNotIn("-ngl", cmd)
+        for cmd in self.started[3:]:
+            self.assertEqual(cmd[-2:], ["-ngl", "0"])
+        # nothing of the failed attempt is left running
+        self.assertEqual(self.killed, [7000, 7001, 7002])
+        self.assertIn("завершился при запуске (код 1)", self.err.getvalue())
+        self.assertIn("Видеокарта не подошла", self.out.getvalue())
+
+    def test_a_gpu_whose_model_never_loads_also_falls_back(self):
+        clock = _Clock(0, 0, 0, 0, 181)
+        self.not_ready = 1
+        with mock.patch.object(launcher.time, "monotonic",
+                               side_effect=clock.monotonic):
+            self._run()
+        self.assertEqual(self.exits, [])
+        self.assertEqual(len(self.started), 6)
+        self.assertIn("модель не загрузилась за 180 с", self.err.getvalue())
+        self.assertIn("Видеокарта не подошла", self.out.getvalue())
+
+    def test_force_gpu_keeps_the_failure_final(self):
+        self.dead = {7000}
+        self._run(allow_fallback=False)
+        self.assertEqual(self.exits, [1])
+        self.assertEqual(len(self.started), 3)
+        self.assertNotIn("Видеокарта не подошла", self.out.getvalue())
+
+    def test_a_cpu_start_is_never_retried(self):
+        self.dead = {7000}
+        self._run(backend="cpu")
+        self.assertEqual(self.exits, [1])
+        self.assertEqual(len(self.started), 3)
+
+    def test_a_second_failure_is_final(self):
+        self.dead = {7000, 7003}
+        self._run()
+        self.assertEqual(self.exits, [1])
+        self.assertEqual(len(self.started), 6)
+        self.assertEqual(self.killed, [7000, 7001, 7002, 7003, 7004, 7005])
+
+    def test_a_failed_start_waits_for_its_ports(self):
+        self.dead = {7000}
+        with mock.patch.object(launcher, "wait_port_closed", return_value=False):
+            self._run()
+        self.assertIn("не освободился после остановки", self.err.getvalue())
+
+    def test_main_leaves_the_fallback_on_unless_the_gpu_is_forced(self):
+        for extra, expected in (([], True), (["--force-gpu"], False)):
+            # main() reconfigures both streams: the stand-ins must be real ones
+            streams = [io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+                       for _ in range(2)]
+            with self.subTest(args=extra), \
+                    mock.patch.object(launcher, "preflight"), \
+                    mock.patch.object(launcher, "port_open", return_value=False), \
+                    mock.patch.object(launcher, "decide_backend", return_value="gpu"), \
+                    mock.patch.object(launcher, "sweep_orphans"), \
+                    mock.patch.object(launcher, "start_servers") as start, \
+                    contextlib.redirect_stdout(streams[0]), \
+                    contextlib.redirect_stderr(streams[1]):
+                with self.assertRaises(SystemExit) as stopped:
+                    launcher.main(["--skip-web", "--skip-canary", *extra])
+            self.assertEqual(stopped.exception.code, 0)
+            self.assertIs(start.call_args.kwargs["allow_fallback"], expected)
+
+
 if __name__ == "__main__":
     unittest.main()

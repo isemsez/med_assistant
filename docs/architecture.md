@@ -527,7 +527,9 @@ endpoints or pipeline steps.
   `start-stop.bat` (or `python -m medassistant.launcher`),
   nothing started per question. GPU policy: dGPU-only with system-default layer
   offload; iGPU-only or no GPU → `-ngl 0` pure CPU (`--force-cpu`/`--force-gpu`
-  overrides).
+  overrides). A GPU start that fails (a server exits, never opens its port or
+  never loads) is retried once on the CPU, so the doctor's fallback is
+  automatic (owner decision); `--force-gpu` keeps the failure final.
 - **Why answerer and labeler are two processes:** not a GPU/CPU split (the
   launcher picks ONE backend for the whole stack). A chat template binds per
   process — llama.cpp has no per-request template on `/chat/completions`,

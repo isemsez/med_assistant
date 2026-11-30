@@ -41,6 +41,9 @@ discrete card (NVIDIA/GeForce/RTX/Quadro/Radeon RX/Radeon Pro/Arc A#/B#)
 runs with llama.cpp's default layer offload; anything else — including
 Intel "Arc Graphics"/Iris iGPUs and Radeon 7xxM — runs with -ngl 0.
 --force-cpu/--force-gpu override; the chosen backend is logged per boot.
+A GPU start that fails (a server that exits while starting, never opens its
+port or never loads) is retried once on the CPU (owner decision: the doctor's
+fallback is automatic, nothing typed); with --force-gpu it is final.
 
 Background components run windowless (CREATE_NO_WINDOW) with per-boot logs
 (logs/llama-<role>-<stamp>.{out,err}.log, logs/web-<stamp>.{out,err}.log),
@@ -88,6 +91,10 @@ _GPU_RE = re.compile(
     re.IGNORECASE)
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+# pid -> Popen of every process this run started: tells a start that died
+# from one that is still loading
+_CHILDREN = {}
 
 
 def _say(msg):
@@ -422,16 +429,43 @@ def start_detached(cmd, out_path, err_path, cwd):
         p = subprocess.Popen(cmd, cwd=str(cwd), stdout=out, stderr=err,
                              stdin=subprocess.DEVNULL,
                              creationflags=_CREATE_NO_WINDOW)
+    _CHILDREN[p.pid] = p
     return p.pid
 
 
-def start_servers(backend, stamp, quit):
+def exited(pid):
+    """True once a process this run started has ended, None when the
+    process is not one this run started."""
+    p = _CHILDREN.get(pid)
+    return None if p is None else p.poll() is not None
+
+
+def start_servers(backend, stamp, quit, allow_fallback=False):
+    """Start the trio. On a GPU this run chose by itself, a start that
+    fails is retried once on the CPU (allow_fallback): the doctor has no
+    typed fallback, so a video card that does not work costs speed, not the
+    app. Any other failure, and a second one, is final."""
+    while True:
+        failed = _start_trio(backend, stamp)
+        if failed is None:
+            return
+        if backend == "gpu" and allow_fallback:
+            _say("Видеокарта не подошла — перезапускаю на процессоре (медленнее).")
+            print()
+            backend, allow_fallback = "cpu", False
+            continue
+        quit(1)
+
+
+def _start_trio(backend, stamp):
     """Spawn the whole trio back-to-back, then wait for all three
     concurrently: llama-server binds its port before the model load, so the
     three loads overlap and startup costs max(), not sum() (on CPU the
     answerer/labeler share one mmap'd GGUF; on dGPU the weight uploads share
     PCIe). Readiness stays per-server /health 2xx — the canary and web app
-    start only once every model is loaded."""
+    start only once every model is loaded. Returns None once every server
+    is ready; a failed start kills what it started, waits for its ports to
+    close and returns the reason."""
     # port -> [role, phase, deadline]: "port" (180 s to bind) then "ready"
     # (180 s to /health 2xx) — the same two windows as before, per server
     spawned = {}   # port -> pid, only processes THIS run started
@@ -447,26 +481,33 @@ def start_servers(backend, stamp, quit):
         spawned[port] = pid
         pending[port] = [role, "port", time.monotonic() + 180]
 
-    def abort(why):
+    def fail(why):
         _warn(why)
         for pid in spawned.values():  # a failed start leaves no half-stack
             _kill(pid)
-        quit(1)
+        for port in spawned:
+            if not wait_port_closed(port, timeout=15.0):
+                _warn(f"порт {port} не освободился после остановки")
+        return why
 
     while pending:
         now = time.monotonic()
         for port, (role, phase, deadline) in list(pending.items()):
+            pid = spawned[port]
+            if exited(pid):
+                return fail(f"llama-server {role} :{port} завершился при "
+                            f"запуске (код {_CHILDREN[pid].returncode})")
             if phase == "port":
                 if port_open(port):
                     pending[port] = [role, "ready", now + 180]
                 elif now > deadline:
-                    abort(f"порт {port} ({role}) не открылся за 180 с")
+                    return fail(f"порт {port} ({role}) не открылся за 180 с")
             elif model_ready(port):
                 del pending[port]
                 prune_boot_logs(f"llama-{role}")
                 _say(f"llama-server {role:<9} :{port} готов")
             elif now > deadline:
-                abort(f"порт {port} ({role}): модель не загрузилась за 180 с")
+                return fail(f"порт {port} ({role}): модель не загрузилась за 180 с")
         if pending:
             time.sleep(0.5)
 
@@ -642,7 +683,8 @@ def main(argv=None):
     print()
     backend = decide_backend(args.force_cpu, args.force_gpu)
     sweep_orphans()
-    start_servers(backend, stamp, quit)
+    # --force-gpu is a deliberate choice: its failure stays final
+    start_servers(backend, stamp, quit, allow_fallback=not args.force_gpu)
 
     # startup canary (owner decision): BARE runs get the 4 s offer; --canary
     # forces it; any argument (CLI) skips it. It runs before the web app and

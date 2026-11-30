@@ -302,7 +302,10 @@ is the only supported backend (owner decision). Three processes, started by
   path is unsupported and undocumented. No `num_gpu` pins, no `OLLAMA_*` env vars,
   no `setx`: the launcher picks GPU (dGPU-only, system-default layer
   offload) vs CPU (`-ngl 0`) from display-adapter registry names, with
-  `--force-cpu`/`--force-gpu` overrides.
+  `--force-cpu`/`--force-gpu` overrides. A GPU start this run chose by
+  itself and that fails (a server exits, never opens its port or never
+  loads) is retried once on the CPU (owner decision: the doctor's fallback
+  is automatic, nothing typed); `--force-gpu` keeps the failure final.
 - The chat model is MedGemma 1.5 4B Q4_K_M. `fetch_chat_model.ps1` downloads
   Ollama's `medgemma1.5` 4b blob pinned by digest (`chat-model-pin.txt`,
   never by tag) and `deploy/internal/scripts/make_chat_model.py` makes the
