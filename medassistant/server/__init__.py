@@ -114,9 +114,11 @@ def get_health():
 
 @app.get("/api/stats")
 def get_stats(days: int = 7):
-    """Audit-log aggregates (admin page data source)."""
+    """Audit-log aggregates (admin page data source), plus the errors of the
+    shipped example conversations from their own log."""
     days = min(max(days, 1), 90)
-    return stats.collect(config.AUDIT_LOG_PATH, days=days)
+    return stats.collect(config.AUDIT_LOG_PATH, days=days,
+                         example_path=config.EXAMPLE_AUDIT_PATH)
 
 
 @app.get("/api/cards")

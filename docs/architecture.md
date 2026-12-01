@@ -548,9 +548,13 @@ endpoints or pipeline steps.
   not covered: the doctor re-asks. Every assistant message gets its own
   links block.
 - **Example conversations on a fresh install (owner decision: one readable
-  source for both roles):** `docs/example_chats/` holds the five chats as
+  source for both roles):** `docs/example_chats/` holds the six chats as
   one JSON file each, copied unedited from real turns (the examples show
-  the model as it is; only the row ids are renumbered).
+  the model as it is; only the row ids are renumbered). A chat may carry
+  its logs beside it (`<name>.audit.jsonl`, the audit records of its
+  turns); they are gathered into `data/example_audit.jsonl`, and /admin
+  lists their errors apart from the live ones — the example conversations
+  are old by design and are not the doctor's own usage.
   `deploy/internal/scripts/example_chats.py` turns them into a chat list:
   the setup button writes `data/sessions.sqlite` where none exists (a
   developer's first start opens on the same chats the doctor sees), the zip

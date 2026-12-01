@@ -13,6 +13,7 @@
       3. engine\models           the embedding model (fetch_bge.ps1) and the
                                  chat model (fetch_chat_model.ps1)
       4. data\sessions.sqlite    the example chats, where no chat list exists
+         data\example_audit.jsonl  their logs for /admin, on every run
       5. data\index              the embedding index
 
     A fresh machine downloads about 5 GB. The guideline PDFs are NOT part of
@@ -80,9 +81,11 @@ Invoke-Step 'engine\models (the embedding model)' 'fetch_bge.ps1'
 Invoke-Step 'engine\models (the chat model)' 'fetch_chat_model.ps1'
 
 # --- 4. the example chats ------------------------------------------------------
-# The five example conversations (docs\example_chats) are what a fresh chat
+# The six example conversations (docs\example_chats) are what a fresh chat
 # list opens on - the doctor's archive carries the same list. An existing
-# chat list is never touched.
+# chat list is never touched. Their logs (docs\example_chats\*.audit.jsonl)
+# are gathered into data\example_audit.jsonl for /admin on every run: the
+# file is made of the sources alone, so rewriting it touches nothing else.
 $Sessions = Join-Path $RepoRoot 'data\sessions.sqlite'
 if (Test-Path -LiteralPath $Sessions) {
     Write-Host ""
@@ -92,6 +95,9 @@ if (Test-Path -LiteralPath $Sessions) {
     Invoke-Python 'data\sessions.sqlite (the example chats)' @(
         '-I', (Join-Path $Here 'scripts\example_chats.py'), 'build', '--out', $Sessions)
 }
+$ExampleAudit = Join-Path $RepoRoot 'data\example_audit.jsonl'
+Invoke-Python 'data\example_audit.jsonl (the logs of the example chats)' @(
+    '-I', (Join-Path $Here 'scripts\example_chats.py'), 'audit', '--out', $ExampleAudit)
 
 # --- 5. the embedding index ----------------------------------------------------
 # starts an embedding server of its own only when none is up, builds, and

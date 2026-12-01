@@ -14,6 +14,7 @@ DEFAULTS = {
     "CLINREC_DIR": "data/clinrec_minzdrav",
     "SESSIONS_DB": "data/sessions.sqlite",
     "AUDIT_LOG": "logs/audit.jsonl",
+    "EXAMPLE_AUDIT": "data/example_audit.jsonl",
     "CARD_DIR": "data/patient_cards",
     "DRUGS_DB": "data/drugs.sqlite",
     "DRUG_ALIASES": "data/drug_aliases.yaml",
@@ -34,6 +35,9 @@ INDEX_DIR = _path("INDEX_DIR")
 CLINREC_DIR = _path("CLINREC_DIR")
 SESSIONS_DB = _path("SESSIONS_DB")
 AUDIT_LOG_PATH = _path("AUDIT_LOG")
+# the shipped example conversations' logs, written by the setup button and
+# the zip build from docs/example_chats - read by /admin, never appended to
+EXAMPLE_AUDIT_PATH = _path("EXAMPLE_AUDIT")
 CARD_DIR = _path("CARD_DIR")
 DRUGS_DB = _path("DRUGS_DB")
 DRUG_ALIASES_PATH = _path("DRUG_ALIASES")

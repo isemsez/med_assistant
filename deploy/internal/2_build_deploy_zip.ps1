@@ -17,7 +17,9 @@
 
     The chat list (data\sessions.sqlite) is written fresh from
     docs\example_chats by scripts\example_chats.py: the example conversations
-    exactly as shipped, never the developer's own chats.
+    exactly as shipped, never the developer's own chats. Their logs
+    (data\example_audit.jsonl) come from the *.audit.jsonl files of the same
+    folder: /admin shows the errors of the example conversations.
 
     In the archive a guideline PDF travels under its short name
     <code_version>.pdf instead of the Ministry's file name (owner decision):
@@ -196,11 +198,14 @@ $DataWhitelist = @(
 # file the whitelist copy would silently ignore: fail loudly instead.
 # select_cache.yaml: the machine-written pair-verdict select cache with the
 # owner's thumbs-down/thumbs-up revisions: per-machine state, like sessions.sqlite.
+# example_audit.jsonl: made from docs\example_chats on this machine; the archive
+# gets a copy of its own, written below, like sessions.sqlite.
 $DataLocalOnly = @(
     'backups',
     'sessions.sqlite',
     'sessions.sqlite-shm',
     'sessions.sqlite-wal',
+    'example_audit.jsonl',
     'select_cache.yaml',
     'grls.xlsx',
     'inn_gloss.yaml',
@@ -312,10 +317,12 @@ $Work = Join-Path $env:TEMP 'kilo\med_assistant_deploy'
 if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $Work 'launcher') | Out-Null
 
-# the chat list: the example conversations, never the developer's own chats
+# the chat list: the example conversations, never the developer's own chats,
+# and the one log made of the logs they ship with
 Write-Host "Writing the example chats into the archive's chat list..."
 $Sessions = Join-Path $Work 'sessions.sqlite'
-& $PythonExe -I (Join-Path $PSScriptRoot 'scripts\example_chats.py') build --out $Sessions
+$ExampleAudit = Join-Path $Work 'example_audit.jsonl'
+& $PythonExe -I (Join-Path $PSScriptRoot 'scripts\example_chats.py') build --out $Sessions --audit-out $ExampleAudit
 Assert-Python 'writing the example chats'
 
 # launcher\: the archive already hides the technical folders; this repeats
@@ -495,6 +502,9 @@ foreach ($w in $DataWhitelist) {
     }
 }
 Add-Entry $Sessions 'data/sessions.sqlite' $true
+if (Test-Path -LiteralPath $ExampleAudit) {
+    Add-Entry $ExampleAudit 'data/example_audit.jsonl' $true
+}
 
 # --- write the zip -------------------------------------------------------------
 if (-not $ZipDir) { $ZipDir = $RepoRoot }

@@ -143,6 +143,34 @@ class TestCollect(unittest.TestCase):
         self.assertEqual(empty["turns"], 0)
         self.assertEqual(empty["last_errors"], [])
 
+    def test_the_example_conversations_errors_come_from_their_own_log(self):
+        # their log is read whole (old by design); its errors are listed
+        # newest first and move no other figure
+        self.write([self.rec(5, stage="question", question="q")])
+        example = Path(self.tmp) / "example_audit.jsonl"
+        example.write_text(
+            json.dumps({"ts": "2026/12/01-13:49:06", "stage": "question",
+                        "session_id": 118, "question": "old by design"},
+                       ensure_ascii=False) + "\n"
+            + json.dumps({"ts": "2026/12/01-13:55:00",
+                          "stage": "answerer_loop_abort", "error": "recovered"},
+                         ensure_ascii=False) + "\n"
+            + json.dumps({"ts": "2026/12/01-13:56:33", "stage": "stage_stop",
+                          "stop_stage": "labeler_select", "disease": "гипергликемия",
+                          "error": "no JSON object"}, ensure_ascii=False) + "\n",
+            encoding="utf-8")
+        live = stats.collect(self.path, days=1, now=NOW)
+        s = stats.collect(self.path, days=1, now=NOW, example_path=example)
+        self.assertEqual(s["example_errors"], [{
+            "ts": "2026/12/01-13:56:33", "stage": "stage_stop",
+            "stop_stage": "labeler_select", "disease": "гипергликемия",
+            "error": "no JSON object"}])
+        without = lambda d: {k: v for k, v in d.items() if k != "example_errors"}
+        self.assertEqual(without(s), without(live))
+        # not asked for, or not there: nothing
+        self.assertEqual(live["example_errors"], [])
+        self.assertEqual(stats.example_errors(Path(self.tmp) / "nope.jsonl"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

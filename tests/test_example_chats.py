@@ -41,7 +41,7 @@ def rows(path, sql, params=()):
 
 
 class TestShippedExamples(unittest.TestCase):
-    """The five shipped conversations build into one self-contained chat list
+    """The six shipped conversations build into one self-contained chat list
     whose every reference resolves. They are copied unedited from real turns
     (owner decision: ship with faults), so nothing here judges what the
     conversations say."""
@@ -116,13 +116,35 @@ class TestShippedExamples(unittest.TestCase):
     def test_the_files_are_the_source(self):
         files = sorted(example_chats.DEFAULT_DIR.glob("*.json"))
         self.assertEqual(len(files), self.n_sessions)
-        # nothing but the conversations lives in the folder
-        self.assertEqual(sorted(p.name for p in example_chats.DEFAULT_DIR.iterdir()),
-                         [f.name for f in files])
+        # nothing but the conversations lives in the folder, and the logs
+        # some of them ship with, each beside its own conversation
+        names = {p.name for p in example_chats.DEFAULT_DIR.iterdir()}
+        self.assertEqual(names - {f.name for f in files} - {
+            f.name[:-len(".json")] + example_chats.AUDIT_SUFFIX for f in files},
+            set())
         codes = set(config.load_docs_meta())
         for f in files:
             data = json.loads(f.read_text(encoding="utf-8"))
             example_chats.check(data, f.name, codes, config.CARD_DIR)
+
+    def test_the_shipped_logs_gather_into_one_file_for_admin(self):
+        sidecars = sorted(example_chats.DEFAULT_DIR.glob(
+            "*" + example_chats.AUDIT_SUFFIX))
+        out = Path(self.tmp.name) / "example_audit.jsonl"
+        _, n = example_chats.audit(example_chats.DEFAULT_DIR, out)
+        lines = [line for f in sidecars
+                 for line in f.read_text(encoding="utf-8").splitlines()
+                 if line.strip()]
+        self.assertEqual(n, len(lines))
+        self.assertEqual([json.loads(line)["stage"] for line in
+                          out.read_text(encoding="utf-8").splitlines()
+                          if line.strip()],
+                         [json.loads(line)["stage"] for line in lines])
+        # every shipped log names a conversation that ships, and its errors
+        # are what /admin lists
+        from medassistant import stats
+        errors = stats.example_errors(out)
+        self.assertTrue(all(e["error"] for e in errors), errors)
 
 
 class Fixture:
@@ -294,6 +316,176 @@ class TestExport(unittest.TestCase):
                                               "Что такое аспирин?"),
                          "не_размышляй_ответь_коротко_что_такое_аспирин")
         self.assertEqual(example_chats._slug("..."), "chat")
+
+
+def trail(*stages, path):
+    """An audit trail of (stage, session id or None) records, one a minute."""
+    Path(path).write_text("".join(json.dumps({
+        "ts": f"2026/12/01-{13 + i // 60:02d}:{i % 60:02d}:00", "stage": stage,
+        **({"session_id": sid} if sid is not None else {})}) + "\n"
+        for i, (stage, sid) in enumerate(stages)), encoding="utf-8")
+    return Path(path)
+
+
+def stages(path):
+    return [json.loads(line)["stage"] for line
+            in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def records(*stages, path):
+    """Parsed records of a trail written by trail()."""
+    trail(*stages, path=path)
+    return [json.loads(line) for line
+            in Path(path).read_text(encoding="utf-8").splitlines()]
+
+
+def questions_stand_apart(text):
+    """Every question record has a blank line before it, as in the audit
+    trail (the file opens with that blank line)."""
+    lines = text.split("\n")
+    return all(i == 0 or lines[i - 1] == "" for i, line in enumerate(lines)
+               if line.startswith('{"ts"') and json.loads(line)["stage"] == "question")
+
+
+class TestExportedLogs(unittest.TestCase):
+    """A conversation the audit trail still knows leaves with its logs: the
+    records of its turns, verbatim, beside its file."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.fx = Fixture(self._tmp.name)
+        self.out = self.fx.tmp / "examples"
+        self.log = self.fx.tmp / "audit.jsonl"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def export(self, ids):
+        return example_chats.export(self.fx.src, ids, self.out, self.fx.docs,
+                                    self.fx.cards, self.log)
+
+    def test_the_turns_records_including_the_unmarked_ones(self):
+        # a rewound first attempt whose appendix stopped, then the kept one;
+        # another conversation's turn and a record outside every turn
+        trail(("question", 1), ("answerer_loop_abort", None), ("raw_answer", 1),
+              ("labeler_select_invalid", None), ("stage_stop", 1), ("rewind", 1),
+              ("question", 1), ("raw_answer", 1), ("labeler_select", None),
+              ("labeler_select_loop", None), ("picks", 1), ("appendix_done", 1),
+              ("backup_failed", None),
+              ("question", 9), ("raw_answer", 9), ("appendix_done", 9),
+              path=self.log)
+        self.export([1, 2])
+        self.assertEqual([p.name for p in self.out.iterdir()],
+                         ["01-патогенез_гриппа.audit.jsonl", "01-патогенез_гриппа.json",
+                          "02-аспирин.json"],
+                         "a conversation the trail never knew ships without logs")
+        sidecar = self.out / "01-патогенез_гриппа.audit.jsonl"
+        self.assertEqual(stages(sidecar), [
+            "question", "answerer_loop_abort", "raw_answer", "labeler_select_invalid",
+            "stage_stop", "rewind", "question", "raw_answer", "labeler_select",
+            "labeler_select_loop", "picks", "appendix_done"])
+        text = sidecar.read_text(encoding="utf-8")
+        self.assertTrue(questions_stand_apart(text))
+        self.assertNotIn("\r", text)
+        live = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([json.loads(line) for line in text.splitlines() if line.strip()],
+                         live[:12], "verbatim, the record as it was written")
+        # the chat itself is untouched by the logs
+        self.assertEqual(json.loads((self.out / "01-патогенез_гриппа.json")
+                                    .read_text(encoding="utf-8"))["messages"][0]["content"],
+                         "Патогенез гриппа.")
+
+    def test_while_turns_overlap_an_unmarked_record_goes_to_the_newer(self):
+        overlap = (("question", 1), ("question", 9), ("labeler_select", None),
+                   ("appendix_done", 9), ("labeler_select", None),
+                   ("appendix_done", 1))
+        for sid, expected in ((1, ["question", "labeler_select", "appendix_done"]),
+                              (9, ["question", "labeler_select", "appendix_done"])):
+            with self.subTest(session=sid):
+                self.assertEqual(
+                    [r["stage"] for r in example_chats.session_records(
+                        records(*overlap, path=self.log), sid)], expected)
+        # a turn that never ended (a crash) stays under the newer ones
+        crashed = (("question", 1), ("question", 9), ("labeler_select", None),
+                   ("appendix_done", 9))
+        self.assertEqual(
+            [r["stage"] for r in example_chats.session_records(
+                records(*crashed, path=self.log), 1)], ["question"])
+        # what the server writes outside every turn is nobody's, even over a
+        # turn that never ended
+        orphan = (("question", 1), ("backup_failed", None), ("select_cache_reset", None))
+        self.assertEqual(
+            [r["stage"] for r in example_chats.session_records(
+                records(*orphan, path=self.log), 1)], ["question"])
+
+    def test_without_a_trail_nothing_is_written_and_a_stale_log_goes(self):
+        (self.out / "examples").mkdir(parents=True)
+        (self.out / "examples" / "01-stale.audit.jsonl").write_text("{}\n", encoding="utf-8")
+        example_chats.export(self.fx.src, [1], self.out / "examples", self.fx.docs,
+                             self.fx.cards, self.fx.tmp / "no-such-log.jsonl")
+        self.assertEqual([p.name for p in (self.out / "examples").iterdir()],
+                         ["01-патогенез_гриппа.json"])
+
+
+class TestAudit(unittest.TestCase):
+    """`audit` (and `build --audit-out`) gather the shipped logs into the one
+    file /admin reads."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.fx = Fixture(self._tmp.name)
+        self.folder = self.fx.tmp / "examples"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _chat(self, name):
+        self.folder.mkdir(exist_ok=True)
+        (self.folder / name).write_text(json.dumps({
+            "title": "Пример", "created_at": "2026-10-06T15:48:41+00:00",
+            "updated_at": "2026-10-06T15:51:27+00:00", "card_file": None,
+            "messages": [{"role": "user", "content": "вопрос",
+                          "created_at": "2026-10-06T15:49:01+00:00", "kind": "chat",
+                          "drug_map": None, "reasoning": None, "appendix": None}]}),
+            encoding="utf-8")
+        return self.folder / name
+
+    def test_gathers_the_shipped_logs_in_file_order(self):
+        for name, sids in (("01-a.json", (1, 1)), ("02-b.json", (2,))):
+            self._chat(name)
+            trail(*[("question", sid) for sid in sids] + [("stage_stop", sids[-1])],
+                 path=self.folder / (name[:-len(".json")] + example_chats.AUDIT_SUFFIX))
+        out = self.fx.tmp / "example_audit.jsonl"
+        _, n = example_chats.audit(self.folder, out)
+        self.assertEqual(n, 5)
+        text = out.read_text(encoding="utf-8")
+        self.assertEqual([json.loads(line)["session_id"] for line in text.splitlines() if line.strip()],
+                         [1, 1, 1, 2, 2])
+        self.assertTrue(questions_stand_apart(text))
+
+    def test_no_shipped_log_no_file(self):
+        self._chat("01-a.json")
+        out = self.fx.tmp / "example_audit.jsonl"
+        out.write_text("stale\n", encoding="utf-8")
+        self.assertEqual(example_chats.audit(self.folder, out), (out, 0))
+        self.assertFalse(out.exists())
+
+    def test_build_writes_the_chat_list_and_the_one_log(self):
+        self._chat("01-a.json")
+        trail(("question", 1), ("raw_answer", 1), ("appendix_done", 1),
+              path=self.folder / "01-a.audit.jsonl")
+        db, log = self.fx.tmp / "list.sqlite", self.fx.tmp / "example_audit.jsonl"
+        example_chats.build(self.folder, db, self.fx.docs, self.fx.cards, log)
+        self.assertEqual(stages(log), ["question", "raw_answer", "appendix_done"])
+        self.assertEqual(rows(db, "SELECT id, title FROM sessions"), [(1, "Пример")])
+
+    def test_a_bad_shipped_log_stops_the_build_before_the_chat_list(self):
+        self._chat("01-a.json")
+        (self.folder / "01-a.audit.jsonl").write_text("{not json\n", encoding="utf-8")
+        db, log = self.fx.tmp / "list.sqlite", self.fx.tmp / "example_audit.jsonl"
+        with self.assertRaises(ValueError):
+            example_chats.build(self.folder, db, self.fx.docs, self.fx.cards, log)
+        self.assertFalse(db.exists())
 
 
 if __name__ == "__main__":

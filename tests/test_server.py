@@ -51,6 +51,8 @@ def setUpModule():
         encoding="utf-8")
     os.environ["SESSIONS_DB"] = str(TMP / "sessions.sqlite")
     os.environ["AUDIT_LOG"] = str(TMP / "audit.jsonl")
+    # the shipped examples' log: absent unless a test writes it
+    os.environ["EXAMPLE_AUDIT"] = str(TMP / "example_audit.jsonl")
     os.environ["CLINREC_DIR"] = str(TMP / "pdf")
     os.environ["DOCS_META"] = str(TMP / "docs_meta.json")
     os.environ["INDEX_DIR"] = str(index_dir)
@@ -72,7 +74,7 @@ def setUpModule():
 
 
 def tearDownModule():
-    for k in ("SESSIONS_DB", "AUDIT_LOG", "CLINREC_DIR",
+    for k in ("SESSIONS_DB", "AUDIT_LOG", "EXAMPLE_AUDIT", "CLINREC_DIR",
               "DOCS_META", "INDEX_DIR", "CARD_DIR", "DRUGS_DB"):
         os.environ.pop(k, None)
     import medassistant.config
@@ -842,6 +844,41 @@ class TestStatsAndAdmin(Base):
         r = self.client.get("/admin")
         self.assertEqual(r.status_code, 200)
         self.assertIn("Состояние системы", r.text)
+
+    def test_the_example_conversations_errors_are_listed_apart(self):
+        # the example chats ship with their own log: its errors are shown
+        # beside the live ones and count in no other figure
+        from medassistant import stats as stats_mod
+        path = TMP / "example_audit.jsonl"
+        path.write_text(
+            json.dumps({"ts": "2026/12/01-13:49:06", "stage": "question",
+                        "session_id": 118, "question": "q"}, ensure_ascii=False)
+            # the trail's own order: the invalid answer is logged, then the stop
+            + "\n" + json.dumps({
+                "ts": "2026/12/01-13:56:33", "stage": "labeler_select_invalid",
+                "disease": "гипергликемия", "error": "no JSON object in response"},
+                ensure_ascii=False) + "\n" + json.dumps({
+                "ts": "2026/12/01-13:56:33", "stage": "stage_stop",
+                "stop_stage": "labeler_select", "session_id": 118,
+                "disease": "гипергликемия", "error": "no JSON object in response"},
+                ensure_ascii=False) + "\n",
+            encoding="utf-8")
+        try:
+            s = self.client.get("/api/stats?days=7").json()
+        finally:
+            path.unlink()
+        live = stats_mod.collect(srv.config.AUDIT_LOG_PATH, days=7)
+        for key in ("turns", "answers", "stage_stop", "invalid", "last_errors"):
+            self.assertEqual(s[key], live[key], key)
+        self.assertEqual(
+            [(e["ts"], e["stop_stage"] or e["stage"], e["disease"])
+             for e in s["example_errors"]],
+            [("2026/12/01-13:56:33", "labeler_select", "гипергликемия"),
+             ("2026/12/01-13:56:33", "labeler_select_invalid", "гипергликемия")],
+            "newest first, like the live list")
+        page = self.client.get("/admin").text
+        self.assertIn("Ошибки в примерах бесед", page)
+        self.assertIn("s.example_errors", page)
 
 
 class TestVerdicts(unittest.TestCase):

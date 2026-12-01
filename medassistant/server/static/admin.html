@@ -60,6 +60,12 @@
 
   <h2>Последние ошибки</h2>
   <div id="last-errors"><span class="muted">—</span></div>
+
+  <div id="example-errors-block" hidden>
+    <h2>Ошибки в примерах бесед</h2>
+    <div class="muted" style="margin-bottom: 8px">журналы записаны на машине, где проходили эти беседы</div>
+    <div id="example-errors"></div>
+  </div>
 </div>
 <script src="/util.js"></script>
 <script>
@@ -111,6 +117,16 @@ function card(num, lbl) {
 
 function pct(a, b) { return b ? Math.round(100 * a / b) + "%" : "—"; }
 
+function errItem(e) {
+  return `
+    <div class="err-item">
+      <span class="ts">${esc(e.ts)}</span>
+      <span class="what">${esc(e.stop_stage || e.stage)}</span>
+      ${e.disease ? "«" + esc(e.disease) + "»" : ""}
+      ${esc(e.error)}
+    </div>`;
+}
+
 async function refreshStats() {
   try {
     const s = await (await fetch("/api/stats?days=7")).json();
@@ -142,14 +158,15 @@ async function refreshStats() {
           ' <span class="bad">⚠</span>' : ""}</td></tr>`).join("");
     const le = document.getElementById("last-errors");
     le.innerHTML = s.last_errors.length
-      ? s.last_errors.map(e => `
-        <div class="err-item">
-          <span class="ts">${esc(e.ts)}</span>
-          <span class="what">${esc(e.stop_stage || e.stage)}</span>
-          ${e.disease ? "«" + esc(e.disease) + "»" : ""}
-          ${esc(e.error)}
-        </div>`).join("")
+      ? s.last_errors.map(errItem).join("")
       : '<span class="muted">за период ошибок нет</span>';
+    // the example conversations ship with their logs; their errors are shown
+    // apart from the live ones, which are the doctor's own
+    const exampleErrors = s.example_errors || [];
+    const block = document.getElementById("example-errors-block");
+    block.hidden = !exampleErrors.length;
+    document.getElementById("example-errors").innerHTML =
+      exampleErrors.map(errItem).join("");
   } catch (e) {
     document.getElementById("last-errors").innerHTML =
       '<span class="bad">/api/stats недоступен: ' + esc(e) + "</span>";

@@ -1,9 +1,10 @@
 """Audit-log aggregates for /api/stats and the /admin page.
 
 Reads logs/audit.jsonl line by line (tolerant to bad lines), keeps records
-inside a trailing window, and returns counters, latency and the last errors.
-Pure Python over the existing audit trail — no new dependencies (the
-monitoring is built in: the stack is laptop-only).
+inside a trailing window, and returns counters, latency and the last errors;
+beside them, the errors of the shipped example conversations from their own
+log, read whole. Pure Python over the existing audit trail — no new
+dependencies (the monitoring is built in: the stack is laptop-only).
 """
 
 import datetime
@@ -129,7 +130,29 @@ def read_records(path, days=None, now=None):
     return out, skipped
 
 
-def collect(path, days=7, now=None):
+def _error_item(r):
+    """One row of the admin page's error lists."""
+    return {
+        "ts": r.get("ts"), "stage": r.get("stage"),
+        "stop_stage": r.get("stop_stage"),
+        "disease": r.get("disease"),
+        "error": (r.get("error") or "")[:200]}
+
+
+def example_errors(path):
+    """The errors of the shipped example conversations, newest first. Their
+    logs travel with the chat list (docs/example_chats/*.audit.jsonl, built
+    into data/example_audit.jsonl) and are read whole: the conversations are
+    old by design, and the live window of /admin is always past them."""
+    records, _ = read_records(path)
+    return [_error_item(r) for r in reversed(records)
+            if r.get("stage") in ERROR_STAGES]
+
+
+def collect(path, days=7, now=None, example_path=None):
+    """Aggregates of the live audit trail inside the window; with
+    example_path, also the example conversations' errors (not windowed, not
+    counted in any other figure: they are not the doctor's own usage)."""
     records, skipped = read_records(path, days=days, now=now)
     stages = Counter(r.get("stage") for r in records)
 
@@ -150,11 +173,7 @@ def collect(path, days=7, now=None):
     last_errors = []
     for r in reversed(records):
         if r.get("stage") in ERROR_STAGES:
-            last_errors.append({
-                "ts": r.get("ts"), "stage": r.get("stage"),
-                "stop_stage": r.get("stop_stage"),
-                "disease": r.get("disease"),
-                "error": (r.get("error") or "")[:200]})
+            last_errors.append(_error_item(r))
         if len(last_errors) >= 5:
             break
 
@@ -174,4 +193,5 @@ def collect(path, days=7, now=None):
         "picks": {"calls": len(picks_recs), "auto": auto},
         "latency_s": latency,
         "last_errors": last_errors,
+        "example_errors": example_errors(example_path) if example_path else [],
     }

@@ -7,6 +7,7 @@ data/clinrec_minzdrav/
 data/sessions.sqlite
 data/sessions.sqlite-shm
 data/sessions.sqlite-wal
+data/example_audit.jsonl
 data/select_cache.yaml
 *grls.xlsx
 *.mp4
