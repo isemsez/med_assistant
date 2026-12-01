@@ -63,7 +63,7 @@
 
   <div id="example-errors-block" hidden>
     <h2>Ошибки в примерах бесед</h2>
-    <div class="muted" style="margin-bottom: 8px">журналы записаны на машине, где проходили эти беседы</div>
+    <div class="muted" style="margin-bottom: 8px">эти ошибки — из журнала, с которым примеры добавлены; «Последние ошибки» выше — из журнала этого ассистента за 7 дней</div>
     <div id="example-errors"></div>
   </div>
 </div>
@@ -117,11 +117,34 @@ function card(num, lbl) {
 
 function pct(a, b) { return b ? Math.round(100 * a / b) + "%" : "—"; }
 
+// what an error row is called: the plain name, then the record's own name
+const ERROR_NAMES = {
+  answerer_loop_abort: "зацикливание размышлений",
+  labeler_select_loop: "зацикливание подбора руководств",
+  labeler_extract_invalid: "невалидный ответ: распознавание заболеваний",
+  labeler_select_invalid: "невалидный ответ: подбор руководств",
+  labeler_schema_fallback: "схема-фолбэк модель-анализатора",
+  appendix_crash: "сбой механизма приложения",
+  stage_stop: {
+    answerer: "остановка стадии: генерация ответа",
+    labeler_extract: "остановка стадии: распознавание заболеваний",
+    search: "остановка стадии: поиск руководств",
+    labeler_select: "остановка стадии: подбор руководств",
+  },
+};
+
+function errorName(e) {
+  const kind = e.stop_stage || e.stage;
+  const named = ERROR_NAMES[e.stage];
+  const label = named && typeof named === "object" ? named[e.stop_stage] : named;
+  return label ? `${label} (${kind})` : kind;
+}
+
 function errItem(e) {
   return `
     <div class="err-item">
       <span class="ts">${esc(e.ts)}</span>
-      <span class="what">${esc(e.stop_stage || e.stage)}</span>
+      <span class="what">${esc(errorName(e))}</span>
       ${e.disease ? "«" + esc(e.disease) + "»" : ""}
       ${esc(e.error)}
     </div>`;
@@ -147,6 +170,7 @@ async function refreshStats() {
         `extract: ${s.invalid.extract} · select: ${s.invalid.select}`],
       ["Схема-фолбэк labeler", s.schema_fallback],
       ["Сбои механизма приложения", s.appendix_crash],
+      ["Зацикливания", `размышлений: ${(s.loops || {}).answerer ?? 0} · подбор руководств: ${(s.loops || {}).select ?? 0}`],
     ];
     for (const [stage, l] of Object.entries(s.latency_s)) {
       rows.push([`Задержка: ${esc(stage)}`,

@@ -164,12 +164,30 @@ class TestCollect(unittest.TestCase):
         self.assertEqual(s["example_errors"], [{
             "ts": "2026/12/01-13:56:33", "stage": "stage_stop",
             "stop_stage": "labeler_select", "disease": "гипергликемия",
-            "error": "no JSON object"}])
+            "error": "no JSON object"}, {
+            "ts": "2026/12/01-13:55:00", "stage": "answerer_loop_abort",
+            "stop_stage": None, "disease": None, "error": "recovered"}])
         without = lambda d: {k: v for k, v in d.items() if k != "example_errors"}
         self.assertEqual(without(s), without(live))
         # not asked for, or not there: nothing
         self.assertEqual(live["example_errors"], [])
         self.assertEqual(stats.example_errors(Path(self.tmp) / "nope.jsonl"), [])
+
+    def test_a_loop_is_an_error_too(self):
+        # owner: «why зацикливание размышлений is not in Последние ошибки» -
+        # a loop the watchdog cut is listed and counted like any other
+        # failure, saved answer or not
+        self.write([
+            self.rec(5, stage="question", question="q"),
+            self.rec(4, stage="answerer_loop_abort", error="degenerate reasoning loop: unit x3"),
+            self.rec(3, stage="labeler_select_loop", disease="гипергликемия",
+                     reason="cycle x3 (p=8): …", dropped=["290_2"]),
+        ])
+        s = stats.collect(self.path, days=1, now=NOW)
+        self.assertEqual(s["loops"], {"answerer": 1, "select": 1})
+        self.assertEqual([(e["stage"], e["disease"], e["error"]) for e in s["last_errors"]],
+                         [("labeler_select_loop", "гипергликемия", "cycle x3 (p=8): …"),
+                          ("answerer_loop_abort", None, "degenerate reasoning loop: unit x3")])
 
 
 if __name__ == "__main__":

@@ -24,8 +24,14 @@ from .audit import TS_FMT
 # memory is bounded by the same rotation cap.
 _PARSE_CACHE = {}  # path -> {"key": (size, mtime_ns), "records": [dict]}
 
+# the records /admin lists as errors and counts in «Надёжность». The loop
+# rows are errors too (owner decision: «why зацикливание размышлений is not
+# in Последние ошибки»): the watchdog's cut is a failure the doctor sees,
+# whether the retry then saved the answer or the picks were dropped.
 ERROR_STAGES = {"stage_stop", "labeler_extract_invalid", "labeler_select_invalid",
-                "labeler_schema_fallback", "appendix_crash"}
+                "labeler_schema_fallback", "appendix_crash",
+                "answerer_loop_abort", "labeler_select_loop"}
+LOOP_STAGES = {"answerer": "answerer_loop_abort", "select": "labeler_select_loop"}
 LATENCY_BY_STAGE = {  # record stage -> latency field source
     "answerer": "raw_answer",
     "extract": "labeler_extract",
@@ -131,12 +137,13 @@ def read_records(path, days=None, now=None):
 
 
 def _error_item(r):
-    """One row of the admin page's error lists."""
+    """One row of the admin page's error lists. A loop row says why in
+    `reason`; every other error row in `error`."""
     return {
         "ts": r.get("ts"), "stage": r.get("stage"),
         "stop_stage": r.get("stop_stage"),
         "disease": r.get("disease"),
-        "error": (r.get("error") or "")[:200]}
+        "error": (r.get("error") or r.get("reason") or "")[:200]}
 
 
 def example_errors(path):
@@ -190,6 +197,7 @@ def collect(path, days=7, now=None, example_path=None):
                     "select": stages.get("labeler_select_invalid", 0)},
         "schema_fallback": stages.get("labeler_schema_fallback", 0),
         "appendix_crash": stages.get("appendix_crash", 0),
+        "loops": {name: stages.get(stage, 0) for name, stage in LOOP_STAGES.items()},
         "picks": {"calls": len(picks_recs), "auto": auto},
         "latency_s": latency,
         "last_errors": last_errors,

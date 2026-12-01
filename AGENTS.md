@@ -147,9 +147,11 @@ Empty after `EXTRACT_DENYLIST` counts as empty.
   through `build --audit-out`), which `/api/stats` reads whole:
   `example_errors`, listed by /admin under «Ошибки в примерах бесед» apart
   from the live errors — never in the 7-day window, counted in no usage
-  figure. "Error" is the same set as the live list (`stats.ERROR_STAGES`):
-  the loop rows (`answerer_loop_abort`, `labeler_select_loop`) are not
-  errors there.
+  figure. "Error" is one set for both lists (`stats.ERROR_STAGES`), and it
+  includes the loop rows (owner decision: «why зацикливание размышлений is
+  not in Последние ошибки»): `answerer_loop_abort` and `labeler_select_loop`
+  are listed like any failure and counted in «Зацикливания»; the page names
+  every error kind in Russian, the record's own name in brackets.
 - Guideline pdf links follow the machine (owner decision): a PDF on disk
   links to the local copy (`/data/pdf/`, served from `CLINREC_DIR`), a
   missing one to the Ministry's address from the register (`url`); a pick
