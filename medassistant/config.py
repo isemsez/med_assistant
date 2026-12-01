@@ -108,9 +108,9 @@ LOOP_TAIL_CHARS = int(os.environ.get("LOOP_TAIL_CHARS", "2000"))
 # The three llama-server roles the launcher starts; environment variables
 # ({CANDIDATE,LABELER,EMBED}_BASE_URL / _MODEL / _API_KEY) still override.
 ENDPOINT_DEFAULTS = {
-    "CANDIDATE": ("http://127.0.0.1:8081/v1", "medgemma-answerer"),
-    "LABELER": ("http://127.0.0.1:8082/v1", "medgemma-labeler"),
-    "EMBED": ("http://127.0.0.1:8083/v1", "bge-m3"),
+    "CANDIDATE": ("http://127.0.0.1:8002/v1", "medgemma-answerer"),
+    "LABELER": ("http://127.0.0.1:8003/v1", "medgemma-labeler"),
+    "EMBED": ("http://127.0.0.1:8004/v1", "bge-m3"),
 }
 
 

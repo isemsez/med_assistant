@@ -430,5 +430,201 @@ class TestAutomaticCpuFallback(unittest.TestCase):
             self.assertIs(start.call_args.kwargs["allow_fallback"], expected)
 
 
+def _owned(holders):
+    """(_listeners, _image_name) stand-ins for a machine where holders()
+    gives {port: [(pid, image name or None)]}."""
+    def listeners():
+        return {}, {port: {pid for pid, _ in found}
+                    for port, found in holders().items()}
+
+    def image_name(pid):
+        return next((name for found in holders().values() for p, name in found
+                     if p == pid), None)
+
+    return listeners, image_name
+
+
+class TestForeignPortHolder(unittest.TestCase):
+    """A managed port held by ANOTHER program is not the assistant. With the
+    assistant down a start is refused in one line that names the program:
+    exit 1, nothing started, the window stays open on a hand-clicked run. An
+    open port whose owner cannot be read keeps its meaning — the assistant
+    is up — so a stop-click never misses a running stack."""
+
+    ANSWERER, LABELER, EMBED = (port for _, port in launcher.SERVERS)
+
+    def setUp(self):
+        self.open_ports = set()   # ports that accept a connection
+        self.holders = {}         # port -> [(pid, image name or None)]
+        listeners, image_name = _owned(lambda: self.holders)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        for patched in (
+            mock.patch.object(launcher, "preflight"),
+            mock.patch.object(launcher, "decide_backend", return_value="cpu"),
+            mock.patch.object(launcher, "sweep_orphans"),
+            mock.patch.object(launcher, "_image_name", side_effect=image_name),
+            mock.patch.object(launcher, "request_canary", return_value=False),
+            mock.patch.object(launcher, "port_open",
+                              side_effect=lambda port, timeout=0.4: port in self.open_ports),
+        ):
+            stack.enter_context(patched)
+        self.netstat = stack.enter_context(
+            mock.patch.object(launcher, "_listeners", side_effect=listeners))
+        self.start = stack.enter_context(mock.patch.object(launcher, "start_servers"))
+        self.web = stack.enter_context(mock.patch.object(launcher, "start_web"))
+        self.stop = stack.enter_context(mock.patch.object(
+            launcher, "stop_all", side_effect=lambda skip_web, quit: quit(0, 2.0)))
+        self.wait_key = stack.enter_context(mock.patch.object(launcher, "_wait_for_key"))
+
+    def _main(self, argv):
+        """(exit code, stdout, stderr) of one launcher run."""
+        # main() reconfigures both streams: the stand-ins must be real ones
+        raw_out, raw_err = io.BytesIO(), io.BytesIO()
+        out = io.TextIOWrapper(raw_out, encoding="utf-8")
+        err = io.TextIOWrapper(raw_err, encoding="utf-8")
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as stopped:
+                launcher.main(argv)
+        out.flush()
+        err.flush()
+        return (stopped.exception.code, raw_out.getvalue().decode("utf-8"),
+                raw_err.getvalue().decode("utf-8"))
+
+    def test_a_model_port_held_by_another_program_refuses_the_start(self):
+        self.open_ports = {self.ANSWERER}
+        self.holders = {self.ANSWERER: [(4321, "com.docker.backend.exe")]}
+        code, out, err = self._main(["--skip-canary"])
+        self.assertEqual(code, 1)
+        self.start.assert_not_called()
+        self.web.assert_not_called()
+        self.stop.assert_not_called()
+        self.assertNotIn("Запускаю", out)
+        lines = err.strip().splitlines()
+        self.assertEqual(len(lines), 1, err)
+        for part in (f":{self.ANSWERER}", "llama-server answerer",
+                     "com.docker.backend.exe (pid 4321)", "это не ассистент",
+                     "Закройте эту программу и запустите снова"):
+            self.assertIn(part, lines[0])
+
+    def test_a_hand_clicked_run_keeps_the_window_open(self):
+        self.open_ports = {self.EMBED}
+        self.holders = {self.EMBED: [(7, "node.exe")]}
+        code, _, _ = self._main([])
+        self.assertEqual(code, 1)
+        self.wait_key.assert_called_once_with()
+        self.start.assert_not_called()
+
+    def test_every_busy_port_is_named_in_start_order(self):
+        web = launcher.WEB_PORT
+        self.open_ports = {self.ANSWERER, self.LABELER, self.EMBED, web}
+        self.holders = {port: [(100 + i, "stranger.exe")] for i, port in
+                        enumerate((self.ANSWERER, self.LABELER, self.EMBED, web))}
+        code, _, err = self._main(["--skip-canary"])
+        self.assertEqual(code, 1)
+        lines = err.strip().splitlines()
+        self.assertEqual(len(lines), 4, err)
+        self.assertEqual([re.search(r":(\d+) \(([^)]+)\)", line).groups() for line in lines],
+                         [(str(port), label) for port, label in
+                          ((self.ANSWERER, "llama-server answerer"),
+                           (self.LABELER, "llama-server labeler"),
+                           (self.EMBED, "llama-server embed"), (web, "web app"))])
+
+    def test_the_assistant_itself_still_toggles_to_stop(self):
+        web = launcher.WEB_PORT
+        self.open_ports = {self.LABELER, web, self.ANSWERER}
+        self.holders = {self.LABELER: [(11, "llama-server.exe")],
+                        web: [(12, "python.exe")],
+                        self.ANSWERER: [(13, "com.docker.backend.exe")]}
+        code, _, err = self._main(["--skip-canary"])
+        self.assertEqual(code, 0)
+        self.stop.assert_called_once()
+        self.assertIs(self.stop.call_args.args[0], False)
+        self.start.assert_not_called()
+        self.assertEqual(err, "")
+
+    def test_an_open_port_of_unknown_owner_still_means_the_assistant_is_up(self):
+        # netstat shows no listener for it, or tasklist cannot name the owner
+        for holders in ({}, {self.EMBED: [(21, None)]}):
+            with self.subTest(holders=holders):
+                self.stop.reset_mock()
+                self.open_ports, self.holders = {self.EMBED}, holders
+                code, _, err = self._main(["--skip-canary"])
+                self.assertEqual(code, 0)
+                self.stop.assert_called_once()
+                self.start.assert_not_called()
+                self.assertEqual(err, "")
+
+    def test_skip_web_ignores_a_foreign_web_port(self):
+        self.open_ports = {launcher.WEB_PORT}
+        self.holders = {launcher.WEB_PORT: [(9, "node.exe")]}
+        code, _, err = self._main(["--skip-web", "--skip-canary"])
+        self.assertEqual(code, 0)
+        self.start.assert_called_once()
+        self.web.assert_not_called()
+        self.assertEqual(err, "")
+
+    def test_a_full_start_is_refused_by_a_foreign_web_port(self):
+        self.open_ports = {launcher.WEB_PORT}
+        self.holders = {launcher.WEB_PORT: [(9, "node.exe")]}
+        code, _, err = self._main(["--skip-canary"])
+        self.assertEqual(code, 1)
+        self.start.assert_not_called()
+        self.assertIn(f":{launcher.WEB_PORT} (web app) занят процессом node.exe (pid 9)", err)
+
+    def test_nothing_up_starts_without_asking_who_owns_what(self):
+        code, out, err = self._main(["--skip-canary"])
+        self.assertEqual(code, 0)
+        self.netstat.assert_not_called()
+        self.start.assert_called_once()
+        self.web.assert_called_once()
+        self.assertEqual(err, "")
+
+
+class TestStopLeavesForeignPortsAlone(unittest.TestCase):
+    """A stop-click kills the assistant's own processes only. A managed port
+    held by another program is reported, left alone and not waited on: it
+    will not close, and the wait only slowed the stop and raised a false
+    «still open» warning."""
+
+    def test_waits_only_for_the_ports_it_stopped_something_on(self):
+        answerer, labeler, embed = (port for _, port in launcher.SERVERS)
+        holders = {answerer: [(31, "com.docker.backend.exe")],
+                   labeler: [(32, "llama-server.exe")]}
+        listeners, image_name = _owned(lambda: holders)
+
+        def quit(code=0, pause=0.0):
+            raise SystemExit(code)
+
+        with mock.patch.object(launcher, "_listeners", side_effect=listeners), \
+                mock.patch.object(launcher, "_image_name", side_effect=image_name), \
+                mock.patch.object(launcher, "_kill") as kill, \
+                mock.patch.object(launcher, "sweep_orphans"), \
+                mock.patch.object(launcher, "wait_port_closed", return_value=True) as waited, \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit):
+                launcher.stop_all(False, quit)
+        kill.assert_called_once_with(32)
+        waited.assert_called_once_with(labeler)
+        self.assertIn("занят процессом com.docker.backend.exe (pid 31)", err.getvalue())
+
+
+class TestPortsAgreeWithConfig(unittest.TestCase):
+    """The launcher starts a role on launcher.SERVERS, the app calls it at
+    config.ENDPOINT_DEFAULTS: a port moved in one place only and every
+    call of the app misses its model."""
+
+    def test_every_role_is_called_where_it_is_started(self):
+        from urllib.parse import urlparse
+        from medassistant import config
+        started = dict(launcher.SERVERS)
+        for prefix, role in (("CANDIDATE", "answerer"), ("LABELER", "labeler"),
+                             ("EMBED", "embed")):
+            with self.subTest(role=role):
+                base_url, _ = config.ENDPOINT_DEFAULTS[prefix]
+                self.assertEqual(urlparse(base_url).port, started[role])
+
+
 if __name__ == "__main__":
     unittest.main()

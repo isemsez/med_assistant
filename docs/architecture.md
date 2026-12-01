@@ -199,7 +199,7 @@ final answer = raw answer + appendix block (links to official PDFs only)
   The prompt stays **silent** about footnotes — no negative instruction
   either: the model has no such instinct to suppress, and naming the behavior
   in a negation would only plant it.
-- Today: the answerer llama-server (:8081), thinking on, 3072-token budget
+- Today: the answerer llama-server (:8002), thinking on, 3072-token budget
   (raised from 2048 on 2026-10-16: num_predict — not num_ctx — caps output,
   and a verbose thinking phase ate the budget, truncating the answer
   mid-word at exactly 2048 generated tokens).
@@ -520,9 +520,9 @@ endpoints or pipeline steps.
 - **Backend:** the orchestrator as a long-running service: session and
   history management, answerer call, then the appendix machinery
   (labeler 1 → tool → labeler 2 → renderer) per answer.
-- **Background model services:** answerer (llama-server :8081, `num_ctx 12288`,
-  thinking ON), labeler (llama-server :8082, same GGUF with the think-suppressing
-  `labeler.jinja`), embed endpoint (llama-server :8083, bge-m3 F16,
+- **Background model services:** answerer (llama-server :8002, `num_ctx 12288`,
+  thinking ON), labeler (llama-server :8003, same GGUF with the think-suppressing
+  `labeler.jinja`), embed endpoint (llama-server :8004, bge-m3 F16,
   `--embeddings --pooling cls`) — always-on services started by
   `start-stop.bat` (or `python -m medassistant.launcher`),
   nothing started per question. GPU policy: dGPU-only with system-default layer

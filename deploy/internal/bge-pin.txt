@@ -1,4 +1,4 @@
-# Pinned bge-m3 F16 GGUF for the embeddings server (llama-server :8083).
+# Pinned bge-m3 F16 GGUF for the embeddings server (llama-server :8004).
 # This is byte-for-byte the blob Ollama's library/bge-m3 serves (the sha256
 # IS the registry blob digest), so the llama.cpp index rebuild produces the
 # same vectors the Ollama-served model produced — no parity drift from a

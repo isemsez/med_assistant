@@ -1,5 +1,5 @@
 """Toggle launcher for the whole assistant stack: three llama-server
-processes (answerer :8081, labeler :8082, embeddings :8083) and the web app
+processes (answerer :8002, labeler :8003, embeddings :8004) and the web app
 (uvicorn, :8866, background by default). Pure-Python port of the former
 start_chat.ps1 — no PowerShell in the shipped entry path — and runs on the
 embedded python with nothing but the standard library.
@@ -13,8 +13,11 @@ launcher names it in ONE line that says where the setup lives — a checkout
 has the setup button (deploy\1_setup.bat), an extracted archive can only be
 extracted again — and exits.
 
-TOGGLE: if ANY managed port is up, re-running STOPS every managed
-component; if all are down, it starts them all.
+TOGGLE: if the assistant is up on ANY managed port (its own process
+listens there), re-running STOPS every managed component; if it is down,
+it starts them all. A managed port held by ANOTHER program is not the
+assistant: with the assistant down the start is refused in ONE line that
+names the program.
 
   python -m medassistant.launcher                 # start all / stop all
   python -m medassistant.launcher --skip-canary   # CLI full start: no offer
@@ -75,9 +78,9 @@ LABELER_TEMPLATE = MODELS / "labeler.jinja"
 WEB_PORT = 8866
 # (role, port) for the llama-server trio; the web app is managed separately
 SERVERS = (
-    ("answerer", 8081),
-    ("labeler", 8082),
-    ("embed", 8083),
+    ("answerer", 8002),
+    ("labeler", 8003),
+    ("embed", 8004),
 )
 MANAGED_PORTS = {port for _, port in SERVERS} | {WEB_PORT}
 BOOT_KEEP = 5
@@ -257,6 +260,38 @@ def _image_name(pid):
     return None
 
 
+def _expected_images(port):
+    """Image names that make a managed port the assistant's own: a python
+    process on the web port, a llama-server on a model port."""
+    if port == WEB_PORT:
+        return ("python.exe", "pythonw.exe")
+    return ("llama-server.exe",)
+
+
+def _label(port):
+    role = next((role for role, p in SERVERS if p == port), None)
+    return f"llama-server {role}" if role else "web app"
+
+
+def split_by_owner(open_ports):
+    """The open managed ports, split by who listens on them: (up, foreign).
+    A port held by an expected image is the assistant's; one held by another
+    program is foreign, {port: [(pid, image)]}; one whose owner cannot be
+    read counts as up, so a stop-click never misses a running stack."""
+    _, by_port = _listeners()
+    up, foreign = [], {}
+    for port in open_ports:
+        expected = _expected_images(port)
+        holders = [(pid, _image_name(pid)) for pid in sorted(by_port.get(port, ()))]
+        ours = any(n is not None and n.lower() in expected for _, n in holders)
+        known = bool(holders) and all(n is not None for _, n in holders)
+        if ours or not known:
+            up.append(port)
+        else:
+            foreign[port] = holders
+    return up, foreign
+
+
 def _kill(pid, tree=True):
     cmd = ["taskkill", "/F", "/T", "/PID", str(pid)] if tree \
         else ["taskkill", "/F", "/PID", str(pid)]
@@ -288,20 +323,24 @@ def sweep_orphans():
 
 def stop_by_port(port, label, expect_images):
     """Stop the listener on a managed port. Only expected image names are
-    killed; anything else is reported and left alone."""
+    killed; anything else is reported and left alone. Returns the pids it
+    killed — the only ones whose port can still be closing."""
     _, by_port = _listeners()
     pids = by_port.get(port, set())
     if not pids:
         _say(f"  {label} :{port} уже остановлен")
-        return
+        return []
+    killed = []
     for pid in pids:
         name = _image_name(pid)
         if name and name.lower() in expect_images:
             _kill(pid)
+            killed.append(pid)
             _say(f"  остановлен {name}, pid {pid} ({label}, :{port})")
         else:
             _warn(f"  порт :{port} занят процессом {name or 'неизвестным'} "
                   f"(pid {pid}), не {'/'.join(expect_images)} — его не трогаем")
+    return killed
 
 
 # --- GPU decision ------------------------------------------------------------
@@ -541,15 +580,16 @@ def start_web(stamp, quit, foreground=False):
 def stop_all(skip_web, quit):
     _say("Останавливаю ассистент:")
     print()
-    targets = [(label, port) for label, port in
-               [(f"llama-server {role}", port) for role, port in SERVERS]
-               + ([("web app", WEB_PORT)] if not skip_web else [])]
+    targets = [(_label(port), port) for _, port in SERVERS]
+    if not skip_web:
+        targets.append((_label(WEB_PORT), WEB_PORT))
+    # ports the assistant was stopped on; a foreign holder is not waited on
+    closing = []
     for label, port in targets:
-        stop_by_port(port, label,
-                     ("llama-server.exe",) if port != WEB_PORT
-                     else ("python.exe", "pythonw.exe"))
+        if stop_by_port(port, label, _expected_images(port)):
+            closing.append(port)
     sweep_orphans()
-    for _, port in targets:
+    for port in closing:
         if not wait_port_closed(port):
             _warn(f"  порт :{port} всё ещё открыт после остановки")
     print()
@@ -672,12 +712,27 @@ def main(argv=None):
         build_index(quit, decide_backend(args.force_cpu, args.force_gpu), stamp)
         quit(0)
 
-    # toggle: anything managed up -> stop everything managed
-    up = [port for port in MANAGED_PORTS if port_open(port)]
+    # toggle: the assistant up on ANY managed port -> stop everything managed
+    open_ports = [port for port in MANAGED_PORTS if port_open(port)]
+    up, foreign = split_by_owner(open_ports) if open_ports else ([], {})
     if up:
         if args.foreground:
             _warn("--foreground действует только при запуске; выполняется остановка.")
         stop_all(args.skip_web, quit)
+
+    # a port this run would start on, held by another program: it cannot be
+    # started there, and the doctor is told which program holds it
+    wanted = [port for _, port in SERVERS]
+    if not args.skip_web:
+        wanted.append(WEB_PORT)
+    busy = [(port, foreign[port]) for port in wanted if port in foreign]
+    if busy:
+        for port, holders in busy:
+            who = ", ".join(f"{name} (pid {pid})" for pid, name in holders)
+            _warn(f"Программа не запущена: порт :{port} ({_label(port)}) занят "
+                  f"процессом {who} — это не ассистент. Закройте эту программу "
+                  f"и запустите снова.")
+        quit(1)
 
     _say("Запускаю ассистент:")
     print()

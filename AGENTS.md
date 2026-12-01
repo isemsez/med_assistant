@@ -282,13 +282,17 @@ in `data/index/meta.json`, and the zip build fails on a mismatch.
 is the only supported backend (owner decision). Three processes, started by
 `start-stop.bat` or `.\python\python.exe -m medassistant.launcher`; web app on 8866.
 
-- answerer :8081 — medgemma1.5-4b-q4km-text-only GGUF, `num_ctx 12288`
+- answerer :8002 — medgemma1.5-4b-q4km-text-only GGUF, `num_ctx 12288`
   (patient card + history + the `ANSWERER_MAX_TOKENS` budget), thinking ON,
   `--temp 0`, alias `medgemma-answerer`, template `answerer.jinja`
-- labeler :8082 — same GGUF, think-suppressing `labeler.jinja` (empty
+- labeler :8003 — same GGUF, think-suppressing `labeler.jinja` (empty
   `think` block after the last turn), alias `medgemma-labeler`, `-c 8192`
-- embeddings :8083 — bge-m3-f16 GGUF, `--embeddings --pooling cls`, alias
+- embeddings :8004 — bge-m3-f16 GGUF, `--embeddings --pooling cls`, alias
   `bge-m3`, `-c 8192 -np 4`
+- 8002-8004 rather than 8081-8083 (owner decision): 8080-8089 is the usual
+  alternate-HTTP block, and a Docker-published container took 8081 on a
+  development machine. `launcher.SERVERS` and `config.ENDPOINT_DEFAULTS`
+  carry the same ports (pinned by a test).
 
 - Answerer and labeler are two processes (owner decision: keep both)
   because a chat template binds per process — llama.cpp has no per-request
@@ -343,6 +347,11 @@ Console lines are Russian (owner decision): the console is read by the
 doctor. Not ready (owner decision): the launcher names the first missing
 part in ONE line that says where the setup lives — `deploy\1_setup.bat` in
 a checkout, extracting the archive again in an extracted one — and exits.
+A managed port held by another program is not the assistant: with the
+assistant down the start is refused in ONE line naming the program (exit 1,
+the window stays open); a port whose owner cannot be read still counts as
+up, so a stop-click never misses a running stack. `--skip-web` ignores the
+web port.
 `--build-index` is the setup button's last step: it brings the embedding
 index up to date and exits, using an embedding server that is already up
 and stopping only one it started itself.
