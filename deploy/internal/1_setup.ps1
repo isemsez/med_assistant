@@ -80,7 +80,7 @@ Invoke-Step 'engine\models (the embedding model)' 'fetch_bge.ps1'
 Invoke-Step 'engine\models (the chat model)' 'fetch_chat_model.ps1'
 
 # --- 4. the example chats ------------------------------------------------------
-# The six example conversations (docs\example_chats) are what a fresh chat
+# The five example conversations (docs\example_chats) are what a fresh chat
 # list opens on - the doctor's archive carries the same list. An existing
 # chat list is never touched.
 $Sessions = Join-Path $RepoRoot 'data\sessions.sqlite'

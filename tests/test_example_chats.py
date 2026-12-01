@@ -41,7 +41,7 @@ def rows(path, sql, params=()):
 
 
 class TestShippedExamples(unittest.TestCase):
-    """The six shipped conversations build into one self-contained chat list
+    """The five shipped conversations build into one self-contained chat list
     whose every reference resolves. They are copied unedited from real turns
     (owner decision: ship with faults), so nothing here judges what the
     conversations say."""

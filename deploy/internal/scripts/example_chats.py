@@ -3,7 +3,7 @@ docs/example_chats/, turned into a sessions database.
 
 The files are the single source for both roles. The setup button writes
 data/sessions.sqlite from them where no chat list exists yet (a developer's
-first start then opens on the same six chats the doctor sees), and the zip
+first start then opens on the same five chats the doctor sees), and the zip
 build writes the chat list that ships to the doctor.
 
     build   docs/example_chats/*.json -> one fresh sessions DB

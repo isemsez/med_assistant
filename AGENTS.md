@@ -125,7 +125,7 @@ Empty after `EXTRACT_DENYLIST` counts as empty.
   block like the candidates list broke the follow there). Manual scroll up
   pauses it.
 - Example conversations (owner decision: one readable source for both
-  roles): `docs/example_chats/` holds the six chats as one JSON file each,
+  roles): `docs/example_chats/` holds the five chats as one JSON file each,
   UNEDITED from real turns (ship with faults — a small model has its faults;
   no fixes to titles, timestamps, card pins or pdf zones, only the row ids
   are renumbered). `deploy/internal/scripts/example_chats.py build` writes a
@@ -188,7 +188,7 @@ engine/llamacpp\           pinned llama.cpp Vulkan build (llama-server.exe + dll
 engine/models\             medgemma1.5-4b-q4km-text-only.gguf (answerer + labeler, same GGUF, different Jinja template), bge-m3-f16.gguf (embeddings), answerer.jinja, labeler.jinja; the GGUFs are never in git, the setup button fetches both
 deploy/                    only the two clickables at the top: 1_setup.bat (prepares the project), 2_build_deploy_zip.bat (the doctor's archive); everything technical sits one level down in deploy/internal/: the .ps1 scripts, the pin files (cpython, llamacpp, bge, chat model, video), requirements.txt (freeze-pinned), scripts\ (example_chats.py, make_chat_model.py, inn_to_en.py), hide_coding_dirs.bat, not_ready.txt, README.txt that ships in the zip
 python\                    embedded CPython the whole project runs on (built by the setup button; never in git)
-docs/example_chats/        the six example conversations, one JSON file each: the source of every fresh chat list
+docs/example_chats/        the five example conversations, one JSON file each: the source of every fresh chat list
 data/docs_meta.json        register metadata, 757 guidelines
 data/drugs.sqlite          ГРЛС register: trade name -> МНН grounding for the answerer; a finished export kept in git, no rebuild script (owner decision). inn_en/inn_lat/inn_pair (written by deploy/internal/scripts/inn_to_en.py) hold the English/Latin INNs and the pre-rendered bilingual МНН; the runtime reads inn_pair, never a side file
 data/drug_aliases.yaml     owner-curated colloquial МНН aliases, tier 3 (fires only when the dict found nothing); owner truth, never auto-extended

@@ -548,7 +548,7 @@ endpoints or pipeline steps.
   not covered: the doctor re-asks. Every assistant message gets its own
   links block.
 - **Example conversations on a fresh install (owner decision: one readable
-  source for both roles):** `docs/example_chats/` holds the six chats as
+  source for both roles):** `docs/example_chats/` holds the five chats as
   one JSON file each, copied unedited from real turns (the examples show
   the model as it is; only the row ids are renumbered).
   `deploy/internal/scripts/example_chats.py` turns them into a chat list:
