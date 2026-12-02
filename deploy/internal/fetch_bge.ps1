@@ -41,7 +41,7 @@ if ((Test-Path -LiteralPath $Target) -and -not $Force) {
     Write-Warning 'existing engine\models\bge-m3-f16.gguf does not match the pin - re-downloading.'
 }
 
-$TempRoot = Join-Path $env:TEMP 'kilo\med_assistant_bge'
+$TempRoot = Join-Path $env:TEMP 'med_assistant\bge'
 New-Item -ItemType Directory -Force -Path $TempRoot | Out-Null
 $Tmp = Join-Path $TempRoot 'bge-m3-f16.gguf'
 

@@ -94,7 +94,7 @@ if ((Test-Path -LiteralPath $Target) -and -not $Force) {
     Write-Warning "engine\models\$($pin.result_name) does not match the pin - rebuilding it."
 }
 
-$TempRoot = Join-Path $env:TEMP 'kilo\med_assistant_chat'
+$TempRoot = Join-Path $env:TEMP 'med_assistant\chat_model'
 New-Item -ItemType Directory -Force -Path $TempRoot | Out-Null
 $Blob = Join-Path $TempRoot 'download.gguf'
 

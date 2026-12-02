@@ -28,7 +28,7 @@ $pinSha   = Get-Value $pin 'sha256'
 $pinSize  = [int64]::Parse((Get-Value $pin 'size'))
 
 $stampFile = Join-Path $OutputDir "STAMP.txt"
-$staging   = Join-Path $env:TEMP "kilo\llamacpp_$version"
+$staging   = Join-Path $env:TEMP "med_assistant\llamacpp_$version"
 $zipPath   = Join-Path $staging $zipName
 
 # --- idempotency / stamp check -------------------------------------------

@@ -253,6 +253,7 @@ if (-not (Test-Path -LiteralPath $Corpus)) {
     New-Item -ItemType Directory -Path $Corpus | Out-Null
 }
 $Missing = @($DocsMeta | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Corpus $_.file)) })
+Write-Host ""
 if ($Missing.Count -gt 0) {
     Write-Host "Downloading $($Missing.Count) guideline PDFs from the Ministry's register (the whole set is about 2 GB)..."
     # WebClient takes the destination as a literal path. Invoke-WebRequest
@@ -313,12 +314,13 @@ if ((Test-Path -LiteralPath $VideoSrc) -and ((Get-Sha256 $VideoSrc) -eq $VideoPi
 }
 
 # --- work folder: the few files this build writes ----------------------------
-$Work = Join-Path $env:TEMP 'kilo\med_assistant_deploy'
+$Work = Join-Path $env:TEMP 'med_assistant\deploy'
 if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $Work 'launcher') | Out-Null
 
 # the chat list: the example conversations, never the developer's own chats,
 # and the one log made of the logs they ship with
+Write-Host ""
 Write-Host "Writing the example chats into the archive's chat list..."
 $Sessions = Join-Path $Work 'sessions.sqlite'
 $ExampleAudit = Join-Path $Work 'example_audit.jsonl'
@@ -610,8 +612,6 @@ try {
         throw ("zip integrity check failed: {0} entry names reach 260 bytes, and Windows Explorer refuses a whole archive over one (first: {1}, {2} bytes): the archive was NOT renamed to {3}." -f
             $TooLong.Count, $TooLong[0].FullName, $NameBytes.GetByteCount($TooLong[0].FullName), $ZipName)
     }
-    $LongestNameBytes = ($Check.Entries | ForEach-Object { $NameBytes.GetByteCount($_.FullName) } |
-        Measure-Object -Maximum).Maximum
     if ($CanFlag) {
         $Wrong = @($Check.Entries | Where-Object {
             $HiddenNames.Contains($_.FullName) -ne (($_.ExternalAttributes -band $HiddenDosBit) -ne 0)
@@ -631,12 +631,7 @@ Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 $sizeMB = [math]::Round((Get-Item -LiteralPath $ZipPath).Length / 1MB, 2)
 Write-Host ""
 Write-Host "Done. Built: $ZipPath ($sizeMB MB)"
-Write-Host "dist-manifest: llamacpp $($LlamaCppPin.tag) ($($LlamaCppPin.sha256)), index stamp $IndexStamp"
-Write-Host "Entry names: the longest is $LongestNameBytes bytes (Windows Explorer refuses an archive at 260). Guideline PDFs travel as <code_version>.pdf."
-Write-Host "Visual C++ runtime: vcruntime140.dll, vcruntime140_1.dll and msvcp140.dll travel next to llama-server.exe (hashes and versions in dist-manifest.json). LICENSE travels at the root."
-if ($CanFlag) {
-    Write-Host "Hidden at unpack: python, engine, medassistant, data, launcher, dist-manifest.json and LICENSE carry the Hidden attribute (Explorer and 7-Zip keep it)."
-} else {
+if (-not $CanFlag) {
     Write-Host "Hidden flags not embedded on this .NET: start-stop.bat hides the technical folders on the doctor's machine anyway."
 }
 

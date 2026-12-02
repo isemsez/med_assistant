@@ -92,7 +92,7 @@ $Requirements = Join-Path $PSScriptRoot 'requirements.txt'
 
 $EmbedUrl = "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-embed-amd64.zip"
 $GetPipUrl = 'https://bootstrap.pypa.io/get-pip.py'
-$TempRoot = Join-Path $env:TEMP 'kilo\med_assistant_bootstrap'
+$TempRoot = Join-Path $env:TEMP 'med_assistant\runtime'
 $EmbedZip = Join-Path $TempRoot "python-$PythonVersion-embed-amd64.zip"
 $GetPipPy  = Join-Path $TempRoot 'get-pip.py'
 $PythonExe = Join-Path $Target 'python.exe'
