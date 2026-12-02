@@ -29,6 +29,7 @@ import os
 import re
 import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -261,6 +262,17 @@ def export(src, ids, out_dir, docs_path, cards_dir, audit_path=None):
     return data
 
 
+def _shown(path):
+    """The path as a console line shows it: under the temp folder (the zip
+    build's work folder) it reads %TEMP%\\..., short enough for one line."""
+    try:
+        under = Path(path).resolve().relative_to(
+            Path(tempfile.gettempdir()).resolve())
+    except ValueError:
+        return str(path)
+    return str(Path("%TEMP%") / under)
+
+
 def main(argv=None):
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -289,12 +301,12 @@ def main(argv=None):
     if args.cmd == "build":
         out, n_sessions, n_messages = build(args.examples, args.out, args.docs,
                                             args.cards, args.audit_out)
-        print(f"wrote {out} ({n_sessions} conversations, {n_messages} messages)")
+        print(f"wrote {_shown(out)} ({n_sessions} conversations, {n_messages} messages)")
         return
     if args.cmd == "audit":
         out, n = audit(args.examples, args.out)
-        print(f"wrote {out} ({n} log records)" if n
-              else f"no example logs: nothing written for {out}")
+        print(f"wrote {_shown(out)} ({n} log records)" if n
+              else f"no example logs: nothing written for {_shown(out)}")
         return
     ids = [int(x) for x in args.ids.split(",") if x.strip()]
     for path, conv in export(args.src, ids, args.out, args.docs, args.cards,
