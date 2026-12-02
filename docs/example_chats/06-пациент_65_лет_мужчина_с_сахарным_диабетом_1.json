@@ -1,0 +1,38 @@
+{
+ "title": "Пациент 65 лет, мужчина, с сахарным диабетом 1 типа. Жалуетс",
+ "created_at": "2026/12/02-21:14:33",
+ "updated_at": "2026/12/02-21:18:23",
+ "card_file": null,
+ "messages": [
+  {
+   "role": "user",
+   "content": "Пациент 65 лет, мужчина, с сахарным диабетом 1 типа. Жалуется на учащённое мочеиспускание и постоянную жажду. Какие возможные причины следует рассмотреть и какие обследования целесообразны?",
+   "created_at": "2026/12/02-21:14:48",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": null,
+   "appendix": null
+  },
+  {
+   "role": "assistant",
+   "content": "Поскольку у пациента сахарный диабет 1 типа, эти симптомы — характерные проявления гипергликемии (высокого уровня сахара в крови).\n\nДля выяснения причины следует провести следующие исследования:\n\n1.  **Измерение уровня глюкозы в крови:** Для подтверждения гипергликемии.\n2.  **Анализ мочи:** Для выявления глюкозурии (присутствия глюкозы в моче) и оценки функции почек.\n3.  **Оценка функции почек:** Анализ креатинина и сывороточного азота.\n\nЭти исследования помогут определить причину симптомов.",
+   "created_at": "2026/12/02-21:15:45",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": "The user is a patient (65 years old male) with type 1 diabetes mellitus presenting with frequent urination and constant thirst. I need to provide possible causes and appropriate investigations, adhering to the rules:\n1.  Use only generic names for drugs if mentioned (though not applicable here as no specific drug therapy was asked).\n2.  Do not offer treatment plans without a direct question.\n3.  Do not refer to regulations or guidelines unless asked.\n4.  If outside medical knowledge, state so.\n\nThe patient's symptoms (polyuria and polydipsia) in the context of type 1 diabetes are classic signs of hyperglycemia. The primary cause should be investigated first.\n\nPossible causes:\n1.  **Hyperglycemia:** This is the most likely cause given the history of type 1 diabetes. Symptoms directly relate to high blood sugar levels.\n2.  **Other medical conditions:** While less likely as the *primary* cause given the history, other conditions could potentially coexist or mimic these symptoms (e.g., kidney disease affecting fluid balance, certain infections). However, focusing on the most probable cause related to diabetes is appropriate initially.\n\nInvestigations:\n1.  **Blood glucose measurement:** Essential to confirm hyperglycemia.\n2.  **HbA1c:** To assess long-term glycemic control.\n3.  **Urine analysis:** To check for glucosuria (confirming high blood sugar spilling into urine) and signs of kidney involvement.\n4.  **Kidney function tests (BUN, creatinine):** To assess kidney health.\n\nThe response should focus on the most likely cause related to diabetes and appropriate initial investigations.\n\nPlan:\n1. Acknowledge the patient's symptoms in the context of type 1 diabetes.\n2.  State that these symptoms are characteristic of hyperglycemia.\n3.  Suggest investigating blood glucose levels.\n4.  Mention urine analysis for glucosuria and kidney function assessment.\n5.  Avoid suggesting specific treatments or drug names unless asked.",
+   "appendix": {
+    "status": "select_error",
+    "diseases": [
+     "сахарный диабет 1 типа"
+    ],
+    "dropped": [],
+    "by_disease": [],
+    "notes": [
+     "Сбой подбора рекомендаций."
+    ],
+    "appendix_text": null,
+    "filtered_out": []
+   }
+  }
+ ]
+}
