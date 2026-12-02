@@ -255,9 +255,7 @@ deploy\2_build_deploy_zip.bat  # the doctor's archive, ~5.5 GB: additionally
 - Target machine: extract `medassistant.zip` into a folder (e.g.
   `C:\med_assistant`; the archive's top folder is `med_assistant\`), then
   double-click `start-stop.bat`. No Docker, no internet, no prerequisites.
-  Nothing is designed for updating an installed copy: the doctor's README
-  (`deploy/internal/README.txt`) says to extract a new archive into a new
-  folder.
+  Nothing is designed for updating an installed copy.
 - Also in the archive (owner decision): the Visual C++ runtime next to the
   engine — `engine\llamacpp\vcruntime140.dll`, `vcruntime140_1.dll`,
   `msvcp140.dll`, copied from the build machine's System32, hashes and
