@@ -709,7 +709,11 @@ async function send(question) {
     const paint = () => {
       rafPending = 0;
       followScroll(() => {
-        if (thinking) {
+        // reasoning streams only until the answer starts: afterwards thinkRaw
+        // is final and this paint keeps running per answer token — an
+        // unconditional open() reopened the block one frame after the first
+        // token closed it
+        if (thinking && !answerStarted) {
           thinking.body.innerHTML = fmt(thinkRaw);
           thinking.open();
         }
