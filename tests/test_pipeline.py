@@ -1,12 +1,16 @@
+import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import quote
 
+import httpx
+
 from medassistant import appendix, llm
 from medassistant.audit import Audit
-from medassistant.pipeline import Pipeline
+from medassistant.pipeline import (SELECT_REASONING_MAXLEN, Pipeline,
+                                   _select_watch)
 
 DOCS = {
     "1_1": {"name": "Грипп", "url": "https://x/1", "file": "1_1_Грипп.pdf"},
@@ -491,7 +495,7 @@ class TestManualExtract(unittest.TestCase):
         pipe = make_pipe()
         seen = {}
 
-        def fake_labeler_chat(system, user, max_tokens, schema):
+        def fake_labeler_chat(system, user, max_tokens, schema, watch=None):
             seen["system"], seen["user"] = system, user
             return raw
 
@@ -549,7 +553,7 @@ class TestManualAppendix(unittest.TestCase):
         from medassistant import prompts
         seen = {}
 
-        def fake_labeler_chat(system, user, max_tokens, schema):
+        def fake_labeler_chat(system, user, max_tokens, schema, watch=None):
             seen["system"], seen["user"] = system, user
             return '{"picks": ["2_1"]}'
 
@@ -596,7 +600,7 @@ class TestSelectCoTSchema(unittest.TestCase):
     def _select(self, raw):
         calls = []
 
-        def fake_labeler_chat(system, user, max_tokens, schema):
+        def fake_labeler_chat(system, user, max_tokens, schema, watch=None):
             calls.append({"schema": schema, "user": user,
                           "max_tokens": max_tokens})
             return raw
@@ -661,7 +665,7 @@ class TestSelectReasoningBudget(unittest.TestCase):
     def _select_audited(self, raw):
         import json
         with tempfile.TemporaryDirectory() as tmp:
-            def fake_labeler_chat(system, user, max_tokens, schema):
+            def fake_labeler_chat(system, user, max_tokens, schema, watch=None):
                 return raw
 
             pipe = make_pipe(tmp, select_fn=None)
@@ -779,7 +783,7 @@ class TestSelectReasoningLoopGuard(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pipe = make_pipe(tmp, select_fn=None)
             pipe._labeler_chat = (
-                lambda system, user, max_tokens, schema: raw)
+                lambda system, user, max_tokens, schema, watch=None: raw)
             res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: [disease])
             recs = [json.loads(l) for l in (Path(tmp) / "audit.jsonl")
                     .read_text(encoding="utf-8").splitlines()]
@@ -938,7 +942,7 @@ class TestSelectReasoningLoopGuard(unittest.TestCase):
                'подходит.", "picks": ["810_1"]}')
         seen = {"users": []}
 
-        def fake_labeler_chat(system, user, max_tokens, schema):
+        def fake_labeler_chat(system, user, max_tokens, schema, watch=None):
             seen["users"].append(user)
             return raw
 
@@ -1041,7 +1045,7 @@ class TestSearchDedup(unittest.TestCase):
         import json
         users = []
 
-        def fake(system, user, max_tokens, schema):
+        def fake(system, user, max_tokens, schema, watch=None):
             users.append(user)
             if "162_3" in user:  # the ГБН pair call
                 return ('{"reasoning": "1. 162_3 — Головная боль '
@@ -1086,7 +1090,7 @@ class TestSearchDedup(unittest.TestCase):
         import json
         users = []
 
-        def fake(system, user, max_tokens, schema):
+        def fake(system, user, max_tokens, schema, watch=None):
             users.append(user)
             return '{"picks": []}'
 
@@ -1112,7 +1116,7 @@ class TestSearchDedup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pipe = make_pipe(tmp, select_fn=None)
             pipe._labeler_chat = (
-                lambda system, user, max_tokens, schema:
+                lambda system, user, max_tokens, schema, watch=None:
                 '{"reasoning": "1. 2_1 — подходит. 2. 1_1 — не подходит.", '
                 '"picks": ["2_1"]}')
             res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["ХСН"])
@@ -1134,7 +1138,7 @@ class TestSearchDedup(unittest.TestCase):
         ]
         seen = {}
 
-        def fake(system, user, max_tokens, schema):
+        def fake(system, user, max_tokens, schema, watch=None):
             seen["user"] = user
             return ('{"reasoning": "1. 295_4 — Мигрень (взрослые) — '
                     'подходит.", "picks": ["295_4"]}')
@@ -1167,7 +1171,7 @@ class TestAudienceComplete(unittest.TestCase):
         import json
         calls = []
 
-        def fake(system, user, max_tokens, schema):
+        def fake(system, user, max_tokens, schema, watch=None):
             calls.append(user)
             for key, raw in raw_by_group.items():
                 if key in user:
@@ -1702,7 +1706,7 @@ class TestExtractDenylist(unittest.TestCase):
         from medassistant import prompts
         pipe = make_pipe()
 
-        def fake_chat(system, user, max_tokens, schema):
+        def fake_chat(system, user, max_tokens, schema, watch=None):
             if system is prompts.SYSTEM_LABELER_EXTRACT:
                 return '{"diseases": ["Marfan syndrome"]}'
             return ('{"diseases": ["инфаркт миокарда",'
@@ -1715,7 +1719,7 @@ class TestExtractDenylist(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pipe = make_pipe(tmp=tmp)
 
-            def fake_chat(system, user, max_tokens, schema):
+            def fake_chat(system, user, max_tokens, schema, watch=None):
                 return '{"diseases": ["синдром Жильбера", "Гемохроматоз"]}'
             pipe._labeler_chat = fake_chat
             self.assertEqual(pipe.extract_manual("pdf синдром Жильбера"), [])
@@ -1843,7 +1847,7 @@ class TestSelectCacheWiring(unittest.TestCase):
                    '"picks": ["2_1"]}')
             pipe = make_pipe(tmp, select_cache=cache, select_fn=None)
             pipe._labeler_chat = (
-                lambda system, user, max_tokens, schema: raw)
+                lambda system, user, max_tokens, schema, watch=None: raw)
             res, _ = self._run(pipe)
             self.assertEqual(res.status, "ok")
             rows = [_json.loads(l) for l in
@@ -1918,7 +1922,7 @@ class TestSelectCacheWiring(unittest.TestCase):
             cache.put_machine("ХСН", "none", {"2_1": "right", "1_1": "wrong"})
             pipe = make_pipe(tmp, select_cache=cache, select_fn=None)
             pipe._labeler_chat = (
-                lambda system, user, max_tokens, schema:
+                lambda system, user, max_tokens, schema, watch=None:
                 '{"reasoning": "1. 2_1 — подходит.", "picks": ["2_1"]}')
             events = list(pipe.iter_appendix(Q, A, session_id=None,
                                              diseases=["ХСН"]))
@@ -1979,3 +1983,343 @@ class TestByDiseaseCacheKey(unittest.TestCase):
         res = pipe.run_appendix(Q, A, diseases=["ХСН"])
         self.assertEqual(res.by_disease[0]["cache_key"], "хсн")
         self.assertEqual(res.by_disease[0]["disease"], "ХСН")
+
+
+def _sse(piece, finish=None):
+    return "data: " + json.dumps(
+        {"choices": [{"delta": {"content": piece}, "finish_reason": finish}]},
+        ensure_ascii=False)
+
+
+def _streamed(raw, finish="stop", piece=7):
+    """A labeler answer as the SSE lines a stream sends it in."""
+    return [_sse(raw[i:i + piece], finish if i + piece >= len(raw) else None)
+            for i in range(0, len(raw), piece)] + ["data: [DONE]"]
+
+
+class TestSelectWatch(unittest.TestCase):
+    """The watch judges a select answer while it streams: an item naming a
+    candidate the prompt never showed, the loop check on the reasoning
+    string so far, and the grammar cap as the safety net."""
+
+    IDS = {"2_1", "1_1"}
+    ITEM = "1_1 — Грипп — подходит. "
+    WORDS = " ".join(f"c{i:04d}" for i in range(400))  # distinct: no unit, no cycle
+    OPEN = '\n\n{"reasoning": "'
+
+    def test_nothing_on_a_sound_answer(self):
+        for text in ('\n\n{"reason',
+                     self.OPEN + "1. 2_1 — ХСН — подходит. "
+                     "2. 1_1 — Грипп — не подходит.",
+                     self.OPEN + "1. 2_1 — ХСН — подходит. 2. …",
+                     self.OPEN + "1. 2_1 — ХСН — подходит."
+                     "\", \"picks\": [\"2_1\"]}"):
+            self.assertIsNone(_select_watch(text, self.IDS), text)
+
+    def test_invented_candidate_cuts_at_once(self):
+        # example 06's other shape: ONE candidate in the prompt, and the
+        # model judges a second one - with rising ids a drift that no
+        # repeat check can see. On the dev journal no sound answer ever
+        # names an id outside its group
+        text = self.OPEN + "1. 2_1 — ХСН — подходит. 2. 2_"
+        self.assertIsNone(_select_watch(text, self.IDS), "not a whole id yet")
+        self.assertIsNone(_select_watch(text + "9", self.IDS),
+                          "an id that ends the stream may still grow a digit")
+        reason = _select_watch(text + "9 — ХСН у детей — подходит.", self.IDS)
+        self.assertEqual(reason, "invented candidates: 2_9")
+
+    def test_an_id_of_the_group_streaming_a_digit_at_a_time(self):
+        # 1_12 passes through 1_ and 1_1, neither of them a foreign id
+        ids = {"1_12"}
+        for text in (self.OPEN + "1. 1_", self.OPEN + "1. 1_1",
+                     self.OPEN + "1. 1_12",
+                     self.OPEN + "1. 1_12 — Грипп — подходит."):
+            self.assertIsNone(_select_watch(text, ids), text)
+        self.assertEqual(
+            _select_watch(self.OPEN + "1. 1_12 — Грипп. 2. 1_13 — ", ids),
+            "invented candidates: 1_13")
+
+    def test_fires_on_the_third_identical_item_before_the_string_closes(self):
+        text = self.OPEN + "1. " + self.ITEM + "2. " + self.ITEM
+        self.assertIsNone(_select_watch(text, self.IDS),
+                          "a pair is an honest double-pick")
+        reason = _select_watch(text + "3. " + self.ITEM, self.IDS)
+        self.assertTrue(reason.startswith(("cycle", "unit")), reason)
+
+    def test_escaped_quotes_do_not_end_the_reasoning(self):
+        # the string goes on past \" - a loop after it is still seen
+        text = self.OPEN + 'сказал \\"да\\". ' + self.ITEM * 2
+        self.assertIsNone(_select_watch(text, self.IDS))
+        self.assertTrue(_select_watch(text + self.ITEM, self.IDS).startswith(
+            ("cycle", "unit")))
+
+    def test_the_cap_is_a_safety_net(self):
+        self.assertIsNone(
+            _select_watch(self.OPEN + self.WORDS[:SELECT_REASONING_MAXLEN],
+                          self.IDS),
+            "exactly at the cap the grammar closes the string")
+        reason = _select_watch(
+            self.OPEN + self.WORDS[:SELECT_REASONING_MAXLEN + 1], self.IDS)
+        self.assertIn("cap", reason)
+        # closed at the cap: what follows is the picks, not reasoning
+        self.assertIsNone(
+            _select_watch(self.OPEN + self.WORDS[:SELECT_REASONING_MAXLEN]
+                          + '", "picks": ["2_1"]}', self.IDS))
+
+    def test_a_stray_quote_does_not_blind_the_cap(self):
+        # once the constraint is gone the model can emit a raw quote, which
+        # ends the captured string early (a recorded 114 s answer): the cap
+        # is also counted on the raw stream, a whole tail past it
+        text = self.OPEN + 'сказал " и ' + self.WORDS
+        start = len(self.OPEN)
+        self.assertIsNone(_select_watch(text[:start + SELECT_REASONING_MAXLEN + 128],
+                                        self.IDS))
+        reason = _select_watch(
+            text[:start + SELECT_REASONING_MAXLEN + 129], self.IDS)
+        self.assertIn("cap", reason)
+
+    def test_without_the_key_the_raw_text_stands_in(self):
+        # prose first (schema fallback): the cap on the raw text itself
+        self.assertIsNone(
+            _select_watch(self.WORDS[:SELECT_REASONING_MAXLEN], self.IDS))
+        self.assertIn("cap", _select_watch(
+            self.WORDS[:SELECT_REASONING_MAXLEN + 1], self.IDS))
+
+
+class TestSelectFailFast(unittest.TestCase):
+    """The select call streams and is judged while it generates (owner
+    decision: fail fast). A degenerate group is cut at an invented
+    candidate, at the first loop, or when its reasoning passes the grammar
+    cap, and an answer the token cap cut short counts the same: the group
+    judged nothing - its picks are dropped, never retried, never frozen -
+    and the OTHER groups' picks still attach. Before, such a group ran to
+    the token cap, came back as no JSON and stopped the whole appendix
+    (example 06: 114 s, then «Сбой подбора рекомендаций.»)."""
+
+    ITEM = "1_1 — Грипп — подходит. "
+    HEALTHY = '\n\n{"reasoning": "1. 2_1 — ХСН — подходит.", "picks": ["2_1"]}'
+    OPEN = '\n\n{"reasoning": "1. '
+
+    def setUp(self):
+        self._orig_stream = httpx.stream
+        self.calls, self.responses = [], []
+
+    def tearDown(self):
+        httpx.stream = self._orig_stream
+
+    def _patch(self, plan):
+        """One response per request in order ({"status", "lines"}); the
+        last entry serves every further request. Each response counts the
+        lines it served before it was closed."""
+        test = self
+
+        class Resp:
+            def __init__(self, spec):
+                self.status_code = spec.get("status", 200)
+                self.text = "err body" if self.status_code >= 400 else ""
+                self._lines = spec.get("lines", [])
+                self.served = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b""
+
+            def iter_lines(self):
+                for line in self._lines:
+                    self.served += 1
+                    yield line
+
+        def fake(method, url, **kw):
+            test.calls.append(json.loads(kw["content"].decode("utf-8")))
+            spec = plan[min(len(test.calls) - 1, len(plan) - 1)]
+            resp = Resp(spec)
+            test.responses.append(resp)
+            return resp
+
+        httpx.stream = fake
+
+    def _degenerate(self):
+        """Example 06's shape - the first item differs, then the same
+        invented one over and over - and all the lines the token cap would
+        have allowed after the loop is visible."""
+        head = self.OPEN + self.ITEM + "2. " + self.ITEM + "3. " + self.ITEM
+        pieces = [head[i:i + 7] for i in range(0, len(head), 7)]
+        return head, [_sse(p) for p in pieces] + [_sse(self.ITEM)] * 500
+
+    @staticmethod
+    def _rows(tmp):
+        return [json.loads(l) for l in
+                (Path(tmp) / "audit.jsonl").read_text(
+                    encoding="utf-8").splitlines() if l.strip()]
+
+    def test_loop_is_cut_and_only_its_group_is_lost(self):
+        head, degenerate = self._degenerate()
+        self._patch([{"lines": _streamed(self.HEALTHY)}, {"lines": degenerate}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["мигрень"])
+            rows = self._rows(tmp)
+        self.assertEqual(res.status, "ok")
+        self.assertEqual(
+            [p["code_version"] for p in res.by_disease[0]["picks"]], ["2_1"])
+        stages = [r["stage"] for r in rows]
+        self.assertNotIn("labeler_select_invalid", stages)
+        self.assertNotIn("stage_stop", stages)
+        self.assertEqual(stages.count("labeler_select"), 1,
+                         "the healthy group's row: the cut one never completed")
+        loop = [r for r in rows if r["stage"] == "labeler_select_loop"]
+        self.assertEqual(len(loop), 1)
+        loop = loop[0]
+        self.assertEqual((loop["group"], loop["aborted"], loop["dropped"]),
+                         (["1_1"], True, []))
+        self.assertTrue(loop["reason"].startswith(("cycle", "unit")),
+                        loop["reason"])
+        self.assertEqual(loop["raw"], head, "the partial text is kept")
+        self.assertIn("dur_s", loop)
+        served = self.responses[1].served
+        self.assertEqual(served, (len(head) + 6) // 7,
+                         "abandoned the moment the third item closed")
+        self.assertLess(served, len(degenerate))
+
+    def test_cut_group_reports_its_ids_to_the_caller(self):
+        _, degenerate = self._degenerate()
+        self._patch([{"lines": _streamed(self.HEALTHY)}, {"lines": degenerate}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            looped = []
+            picks = pipe._real_select(Q, A, "мигрень", list(CARDS),
+                                      looped_out=looped)
+        self.assertEqual(picks, ["2_1"], "the other group's pick stands")
+        self.assertEqual(looped, ["1_1"])
+
+    def test_cut_group_freezes_nothing_and_the_next_group_still_judges(self):
+        from medassistant.select_cache import SelectCache
+        # group order follows CARDS: [2_1] degenerates, [1_1] answers
+        _, degenerate = self._degenerate()
+        no_pick = '\n\n{"reasoning": "1. 1_1 — Грипп — не подходит.", "picks": []}'
+        self._patch([{"lines": degenerate}, {"lines": _streamed(no_pick)}])
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = SelectCache(Path(tmp) / "select_cache.yaml", "stamp")
+            pipe = make_pipe(tmp, select_cache=cache, select_fn=None)
+            res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["ХСН"],
+                                    session_id="s1")
+            rows = self._rows(tmp)
+            self.assertIsNone(cache.get("ХСН", "none", "2_1"),
+                              "a cut group judged nothing: unknown, re-judged")
+            self.assertEqual(cache.get("ХСН", "none", "1_1"),
+                             {"verdict": "wrong"}, "the group after it froze")
+        self.assertEqual(res.status, "ok")
+        loops = [r for r in rows if r["stage"] == "labeler_select_loop"]
+        self.assertEqual([(r["group"], r.get("aborted")) for r in loops],
+                         [(["2_1"], True)])
+
+    def test_reasoning_past_the_cap_is_cut(self):
+        words = " ".join(f"c{i:04d}" for i in range(400))
+        lines = _streamed('\n\n{"reasoning": "' + words, piece=40)
+        self._patch([{"lines": lines}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["мигрень"])
+            rows = self._rows(tmp)
+        loop = [r for r in rows if r["stage"] == "labeler_select_loop"][0]
+        self.assertTrue(loop["aborted"])
+        self.assertIn("cap", loop["reason"])
+        # 16 chars of prefix, 40 a piece: the 36th piece takes the
+        # reasoning to 1440 chars - the first one past the cap
+        self.assertEqual(self.responses[0].served, 36)
+        self.assertLess(self.responses[0].served, len(lines))
+
+    def test_invented_candidates_are_cut_before_any_repeat(self):
+        # example 06's shape with rising ids: every item differs, so the
+        # repeat check sees nothing - the second id alone ends the call
+        head = self.OPEN + "1. 1_1 — Грипп — подходит. 2. 1_2 "
+        pieces = [head[i:i + 7] for i in range(0, len(head), 7)]
+        lines = ([_sse(p) for p in pieces]
+                 + [_sse("— Грипп у детей (дети) — подходит. ")] * 80)
+        self._patch([{"lines": _streamed(self.HEALTHY)}, {"lines": lines}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["мигрень"])
+            rows = self._rows(tmp)
+        self.assertEqual(res.status, "ok")
+        loop = [r for r in rows if r["stage"] == "labeler_select_loop"][0]
+        self.assertEqual((loop["group"], loop["aborted"]), (["1_1"], True))
+        self.assertEqual(loop["reason"], "invented candidates: 1_2")
+        self.assertEqual(loop["raw"], head)
+        self.assertEqual(self.responses[1].served, len(pieces),
+                         "cut the moment the second id was delimited")
+
+    def test_token_cap_cut_judges_nothing(self):
+        raw = '\n\n{"reasoning": "1. 1_1 — Грипп — подх'
+        self._patch([{"lines": _streamed(self.HEALTHY)},
+                     {"lines": _streamed(raw, finish="length")}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["мигрень"])
+            rows = self._rows(tmp)
+        self.assertEqual(res.status, "ok")
+        stages = [r["stage"] for r in rows]
+        self.assertNotIn("labeler_select_invalid", stages)
+        loop = [r for r in rows if r["stage"] == "labeler_select_loop"][0]
+        self.assertEqual((loop["group"], loop["raw"]), (["1_1"], raw))
+        self.assertTrue(loop["reason"].startswith("cut at the token cap"),
+                        loop["reason"])
+        self.assertNotIn("aborted", loop, "nobody stopped it: it ran out")
+        self.assertEqual(
+            [r for r in rows if r["stage"] == "picks"][0]["picks"], ["2_1"])
+
+    def test_complete_but_unparsable_answer_still_stops_the_stage(self):
+        self._patch([{"lines": _streamed("\n\nI cannot answer")}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["мигрень"])
+            stages = [r["stage"] for r in self._rows(tmp)]
+        self.assertEqual(res.status, "select_error")
+        self.assertIn("labeler_select_invalid", stages)
+        self.assertIn("stage_stop", stages)
+
+    def test_healthy_streams_pick_as_before(self):
+        no_pick = '\n\n{"reasoning": "1. 1_1 — Грипп — не подходит.", "picks": []}'
+        self._patch([{"lines": _streamed(self.HEALTHY)},
+                     {"lines": _streamed(no_pick)}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["мигрень"])
+            rows = self._rows(tmp)
+        self.assertEqual(res.status, "ok")
+        self.assertEqual([p["code_version"] for p in res.by_disease[0]["picks"]],
+                         ["2_1"])
+        logged = [r for r in rows if r["stage"] == "labeler_select"]
+        self.assertEqual([r["raw"] for r in logged], [self.HEALTHY, no_pick])
+        self.assertNotIn("labeler_select_loop", [r["stage"] for r in rows])
+        self.assertTrue(all(self.calls[i]["stream"] for i in range(2)))
+
+    def test_the_schema_fallback_call_is_watched_too(self):
+        # a 4xx on the grammar is the one path with NO grammar: there the
+        # watch is the only thing between a loop and the token cap
+        _, degenerate = self._degenerate()
+        # each group: its grammar call is rejected, its fallback call loops
+        self._patch([{"status": 400, "lines": []}, {"lines": degenerate},
+                     {"status": 400, "lines": []}, {"lines": degenerate}])
+        with tempfile.TemporaryDirectory() as tmp:
+            pipe = make_pipe(tmp, select_fn=None)
+            res = pipe.run_appendix(Q, A, extract_fn=lambda q, a: ["мигрень"])
+            rows = self._rows(tmp)
+        self.assertEqual(res.status, "ok")
+        stages = [r["stage"] for r in rows]
+        self.assertIn("labeler_schema_fallback", stages)
+        self.assertNotIn("stage_stop", stages)
+        self.assertEqual(stages.count("labeler_select_loop"), 2,
+                         "both groups streamed without a grammar, both cut")
+        self.assertTrue(all(r.get("aborted") for r in rows
+                            if r["stage"] == "labeler_select_loop"))
+        self.assertEqual(len(self.calls), 4)
+        for body in self.calls[1::2]:  # the fallback calls only
+            self.assertIs(body["stream"], True)
+            self.assertEqual(body["response_format"], {"type": "json_object"})
+            self.assertNotIn("grammar", body)

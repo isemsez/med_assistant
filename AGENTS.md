@@ -69,12 +69,25 @@ Empty after `EXTRACT_DENYLIST` counts as empty.
 ### Loop guards
 
 - Answerer thinking: see Notes.
-- `_select_reasoning_loop` checks the select reasoning post-hoc:
-  `loopguard.LoopGuard` for a verbatim tail-spin plus a number-blind
-  item-block check (≥3 back-to-back copies of the same item block; 2 would
-  drop an honest double-pick). A looped group judged nothing: its picks are
-  dropped (`labeler_select_loop` audit row, `group=[ids]`), never frozen,
-  never retried.
+- The select call STREAMS and is judged while it generates (owner decision:
+  fail fast — a degenerate group used to run to the token cap, 114 s).
+  `_select_watch` reads the reasoning string as it arrives; the first sign
+  closes the connection, which stops llama-server's generation:
+  - an item naming a candidate id outside the group — the model invents
+    candidates (with rising ids a drift no repeat check sees; on the dev
+    journal no sound answer ever did it);
+  - the loop check of `_select_reasoning_loop`: `loopguard.LoopGuard` for a
+    verbatim tail-spin plus a number-blind item-block check (≥3 back-to-back
+    copies of the same item block; 2 would drop an honest double-pick). It
+    also runs post-hoc on a complete answer;
+  - the grammar cap as the safety net: a reasoning that passes
+    `SELECT_REASONING_MAXLEN` without closing is cut, for at the cap a
+    looping model makes llama-server drop the grammar.
+  An answer the token cap cut short before the object closed counts as a
+  loop too. A looped group judged nothing: its picks are dropped
+  (`labeler_select_loop` audit row, `group=[ids]`; a stopped stream adds
+  `aborted=true`, the partial `raw`, `dur_s`), never frozen, never retried
+  — and it costs only itself: the other groups' picks still attach.
 
 ### Pair-verdict cache (owner decision)
 

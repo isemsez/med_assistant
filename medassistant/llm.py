@@ -360,6 +360,91 @@ def chat_stream(endpoint, messages, temperature=0.0, max_tokens=2048,
     raise last
 
 
+def chat_watched(endpoint, messages, temperature=0.0, max_tokens=2048,
+                 json_schema=None, json_mode=False, timeout=300, attempts=4,
+                 watch=None):
+    """A completion the caller gets as one content string, read as a stream
+    so that `watch` can judge the text WHILE it is generated: the labeler's
+    select, which must fail fast. Returns (text, finish_reason).
+
+    `watch(text)` sees the content accumulated so far after every piece and
+    returns a reason to stop, or None. A reason abandons the request with
+    LLMLoopError: raising out of the httpx.stream context closes the
+    connection, and llama-server cancels generation; `tail` carries the text
+    so far. Nothing is replayed after a stop.
+
+    Transport policy as chat() and chat_stream: retried only until the first
+    piece has arrived (429/5xx/timeouts/connection errors), a non-retryable
+    4xx raises at once.
+    """
+    kw = {"messages": messages, "temperature": temperature,
+          "max_tokens": max_tokens, "stream": True}
+    if json_schema is not None:
+        try:
+            kw["grammar"] = schema_to_grammar(json_schema)
+        except ValueError:
+            kw["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "out", "schema": json_schema,
+                                "strict": True},
+            }
+    elif json_mode:
+        kw["response_format"] = {"type": "json_object"}
+    url = f"{endpoint['base_url']}/chat/completions"
+    body = json.dumps(_payload(endpoint, **kw), ensure_ascii=False)
+    last = None
+    for i in range(attempts):
+        pieces, got, finish = [], False, None
+        try:
+            with httpx.stream("POST", url, content=body.encode("utf-8"),
+                              headers=_headers(endpoint), timeout=timeout) as r:
+                if r.status_code in RETRYABLE_STATUS:
+                    r.read()
+                    last = LLMError(f"HTTP {r.status_code} from {url}",
+                                    status=r.status_code)
+                elif r.status_code >= 400:
+                    r.read()
+                    raise LLMError(
+                        f"HTTP {r.status_code} from {url}: {r.text[:300]}",
+                        status=r.status_code)
+                else:
+                    for line in r.iter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            choice = json.loads(data)["choices"][0]
+                        except (KeyError, IndexError, TypeError,
+                                json.JSONDecodeError):
+                            continue
+                        piece = (choice.get("delta") or {}).get("content")
+                        if piece:
+                            got = True
+                            pieces.append(piece)
+                            if watch is not None:
+                                reason = watch("".join(pieces))
+                                if reason:
+                                    raise LLMLoopError(reason,
+                                                       tail="".join(pieces))
+                        if choice.get("finish_reason"):
+                            finish = choice["finish_reason"]
+                    return "".join(pieces), finish
+        except LLMError as e:
+            if (got or isinstance(e, LLMLoopError)
+                    or (e.status is not None
+                        and e.status not in RETRYABLE_STATUS)):
+                raise  # never replayed: a stop or a fatal rejection
+            last = e
+        except (httpx.HTTPError, OSError) as e:
+            if got:
+                raise LLMError(f"{type(e).__name__} mid-stream from {url}: {e}")
+            last = LLMError(f"{type(e).__name__} from {url}: {e}")
+        _sleep(i)
+    raise last
+
+
 def embed(endpoint, texts, batch=64, timeout=120, attempts=4):
     """Embeddings -> list of float lists."""
     out = []

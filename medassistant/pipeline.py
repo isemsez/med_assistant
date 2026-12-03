@@ -9,6 +9,7 @@ Stage functions are injectable for offline tests and CLI mock runs.
 import json
 import re
 import time
+from functools import partial
 
 from . import appendix, config, llm, loopguard, prompts
 from .select_cache import norm_disease
@@ -174,6 +175,52 @@ def _select_reasoning_loop(reasoning):
     return None
 
 
+# the reasoning string of a select answer that is still streaming: from the
+# key's opening quote up to the first unescaped quote after it
+_REASONING_SO_FAR = re.compile(r'"reasoning"\s*:\s*"((?:[^"\\]|\\.)*)', re.S)
+# a candidate id as the select prompt writes them: digits, underscore, digits
+_CANDIDATE_ID = re.compile(r"(?<!\d)(\d{1,4}_\d{1,3})(?!\d)")
+# the reasoning cap as a safety net, counted on the raw stream: room for
+# the closed string's tail (its quote, the picks of a whole group) and for
+# a stream that has not even opened its reasoning string
+_SELECT_RAW_MARGIN = 128
+
+
+def _select_watch(text, ids):
+    """Judge a select answer WHILE it streams, so a degenerate one fails
+    fast (owner decision). Three signs, each a group that judged nothing:
+    an item naming a candidate the prompt never showed (the model invents
+    candidates - with rising ids a drift no repeat check can see; on the dev
+    journal no sound answer ever did it), the loop check of
+    _select_reasoning_loop on the reasoning string so far, and the grammar
+    cap as the safety net - the grammar closes the string at
+    SELECT_REASONING_MAXLEN, so a longer one means a looping model made
+    llama-server drop the constraint (counted on the raw text from where
+    the string opens: once the constraint is gone a stray quote must not
+    blind the check). Returns the reason to stop for (it becomes the audit
+    `reason`), else None."""
+    m = _REASONING_SO_FAR.search(text)
+    start = m.start(1) if m else 0
+    reasoning = m.group(1) if m else text
+    # an id that ends the stream may still grow a digit (ids stream a
+    # digit at a time): only a delimited one counts
+    invented = sorted({hit.group(0) for hit in _CANDIDATE_ID.finditer(text[start:])
+                       if hit.end() < len(text) - start
+                       and hit.group(0) not in ids})
+    if invented:
+        return "invented candidates: " + ", ".join(invented[:5])
+    reason = _select_reasoning_loop(reasoning)
+    if reason:
+        return reason
+    # the string itself past the cap, or - once a stray quote has ended it
+    # early - the raw stream still running past the cap a whole tail later
+    if (len(reasoning) > SELECT_REASONING_MAXLEN
+            or len(text) - start > SELECT_REASONING_MAXLEN + _SELECT_RAW_MARGIN):
+        return (f"reasoning passed the {SELECT_REASONING_MAXLEN}-char cap "
+                "without closing")
+    return None
+
+
 def _retry_dry():
     """Per-request DRY sampler params for the loop-retry attempt (None = off)."""
     if config.LOOP_RETRY_DRY_MULTIPLIER <= 0:
@@ -270,13 +317,18 @@ class Pipeline:
 
     # -- labeler calls ----------------------------------------------------
 
-    def _labeler_chat(self, system, user, max_tokens, schema):
-        """One labeler call, json_schema with a json_object compatibility fallback."""
+    def _labeler_chat(self, system, user, max_tokens, schema, watch=None):
+        """One labeler call, json_schema with a json_object compatibility
+        fallback. With `watch` the answer is read as a stream and judged
+        while it generates (llm.chat_watched): the call then returns
+        (text, finish_reason), and a watched stop raises LLMLoopError."""
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": user}]
+        kw = {"watch": watch} if watch is not None else {}
+        call = llm.chat_watched if watch is not None else llm.chat
         try:
-            return llm.chat(self.labeler, messages, max_tokens=max_tokens,
-                            json_schema=schema)
+            return call(self.labeler, messages, max_tokens=max_tokens,
+                        json_schema=schema, **kw)
         except llm.LLMError as e:
             # server rejected the json_schema response format — one fallback
             # attempt. Only a 4xx REJECTION qualifies (status-based, not a
@@ -288,8 +340,8 @@ class Pipeline:
             if self.audit:
                 self.audit.log("labeler_schema_fallback", error=str(e),
                                status=e.status)
-            return llm.chat(self.labeler, messages, max_tokens=max_tokens,
-                            json_mode=True)
+            return call(self.labeler, messages, max_tokens=max_tokens,
+                        json_mode=True, **kw)
 
     @staticmethod
     def _parse_diseases(raw):
@@ -426,14 +478,33 @@ class Pipeline:
                   "required": ["reasoning", "picks"],
                   "additionalProperties": False}
         ids = [c["code_version"] for c in group]
-        raw = self._labeler_chat(system,
-                                 _select_user(question, answer, disease,
-                                              group),
-                                 config.LABELER_SELECT_MAX_TOKENS,
-                                 schema)
+        try:
+            resp = self._labeler_chat(system,
+                                      _select_user(question, answer, disease,
+                                                   group),
+                                      config.LABELER_SELECT_MAX_TOKENS,
+                                      schema,
+                                      watch=partial(_select_watch, ids=set(ids)))
+        except llm.LLMLoopError as e:
+            # judged nothing while it streamed: the connection was closed at
+            # the first loop, or past the reasoning cap - the fate of a loop
+            # found after a complete answer, seconds in instead of at the
+            # token cap
+            return self._select_looped(disease, ids, str(e), e.tail, t0,
+                                       looped_out, aborted=True)
+        # a stand-in without the watch answers with the bare text
+        raw, finish = resp if isinstance(resp, tuple) else (resp, None)
         try:
             data = llm.parse_json_object(raw)
         except (llm.LLMError, KeyError, TypeError) as e:
+            if finish == "length":
+                # cut by the token cap before the object closed: a complete
+                # answer always closes under the grammar, so this is a loop
+                # the watch did not recognise - judged nothing as well
+                return self._select_looped(
+                    disease, ids,
+                    f"cut at the token cap ({config.LABELER_SELECT_MAX_TOKENS})"
+                    " before the object closed", raw, t0, looped_out)
             if self.audit:
                 self.audit.log("labeler_select", disease=disease, group=ids,
                                raw=raw,
@@ -471,18 +542,31 @@ class Pipeline:
             if p and p in ids and p not in seen:
                 seen.add(p)
                 out.append(p)
-        # a looped reasoning judged nothing: its picks are dropped, NOT
-        # retried (invalid labeler output is never retried); only this
-        # group's picks die — the other groups and the title guard remain
         loop_reason = _select_reasoning_loop(r)
         if loop_reason:
-            if looped_out is not None:
-                looped_out.extend(ids)
-            if self.audit:
-                self.audit.log("labeler_select_loop", disease=disease,
-                               group=ids, reason=loop_reason, dropped=out)
-            return []
+            return self._select_looped(disease, ids, loop_reason, None, t0,
+                                       looped_out, dropped=out)
         return out
+
+    def _select_looped(self, disease, ids, reason, raw, t0, looped_out=None,
+                       dropped=None, aborted=False):
+        """A group whose reasoning looped judged nothing: its picks are
+        dropped, NOT retried (invalid labeler output is never retried); only
+        this group's picks die — the other groups and the title guard remain.
+        `raw` is the partial text of a stream the watch stopped (`aborted`)
+        or of one the token cap cut; a loop found in a complete answer is
+        already logged whole by its `labeler_select` row."""
+        if looped_out is not None:
+            looped_out.extend(ids)
+        if self.audit:
+            kw = ({"raw": raw, "dur_s": round(time.monotonic() - t0, 2)}
+                  if raw is not None else {})
+            if aborted:
+                kw["aborted"] = True
+            self.audit.log("labeler_select_loop", disease=disease,
+                           group=ids, reason=reason, dropped=dropped or [],
+                           **kw)
+        return []
 
     # -- appendix machinery -----------------------------------------------
 

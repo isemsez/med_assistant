@@ -648,6 +648,154 @@ class TestPayload(unittest.TestCase):
         self.assertEqual(p["response_format"]["json_schema"]["schema"], schema)
 
 
+def _sse(piece, finish=None):
+    return "data: " + json.dumps(
+        {"choices": [{"delta": {"content": piece}, "finish_reason": finish}]},
+        ensure_ascii=False)
+
+
+class TestChatWatched(unittest.TestCase):
+    """The labeler's select is read as a stream so a watch can judge the
+    text WHILE it is generated (fail fast): a reason abandons the request at
+    once - the response is closed, which makes llama-server cancel
+    generation - nothing is replayed, and an unstopped call still hands back
+    one text with its finish reason."""
+
+    EP = {"base_url": "http://x", "api_key": "k", "model": "m", "extra_body": {}}
+    SCHEMA = {"type": "object",
+              "properties": {"picks": {"type": "array",
+                                       "items": {"type": "string",
+                                                 "enum": ["a"]},
+                                       "maxItems": 1}},
+              "required": ["picks"], "additionalProperties": False}
+
+    def setUp(self):
+        self._orig_sleep = llm._sleep
+        llm._sleep = lambda i: None
+        self._orig_stream = httpx.stream
+        self.calls, self.responses, self.closed = [], [], 0
+
+    def tearDown(self):
+        llm._sleep = self._orig_sleep
+        httpx.stream = self._orig_stream
+
+    def _patch(self, plan):
+        """One response per request in order: {"status", "lines", "raise",
+        "after"} - SSE lines, with `raise` thrown once `after` lines were
+        served - or an exception thrown instead of a response. The last
+        entry serves every further request; each response counts the lines
+        it served before it was closed."""
+        test = self
+
+        class Resp:
+            def __init__(self, spec):
+                self.status_code = spec.get("status", 200)
+                self.text = "err body" if self.status_code >= 400 else ""
+                self._lines = spec.get("lines", [])
+                self._raise, self._after = spec.get("raise"), spec.get("after")
+                self.served = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                test.closed += 1
+                return False
+
+            def read(self):
+                return b""
+
+            def iter_lines(self):
+                for line in self._lines:
+                    self.served += 1
+                    yield line
+                    if self._after == self.served and self._raise is not None:
+                        raise self._raise
+
+        def fake(method, url, **kw):
+            test.calls.append(kw)
+            step = plan[min(len(test.calls) - 1, len(plan) - 1)]
+            if isinstance(step, BaseException):
+                raise step
+            resp = Resp(step)
+            test.responses.append(resp)
+            return resp
+
+        httpx.stream = fake
+
+    def test_one_text_and_its_finish_reason(self):
+        self._patch([{"lines": [_sse("\n\n{"), _sse('"a"'), _sse("}", "stop"),
+                                "data: [DONE]"]}])
+        out = llm.chat_watched(self.EP, [], json_schema=self.SCHEMA)
+        self.assertEqual(out, ('\n\n{"a"}', "stop"))
+        body = json.loads(self.calls[0]["content"].decode("utf-8"))
+        self.assertIs(body["stream"], True)
+        self.assertIn("grammar", body, "the select schema travels as a grammar")
+
+    def test_json_mode_payload(self):
+        self._patch([{"lines": [_sse("{}"), "data: [DONE]"]}])
+        self.assertEqual(llm.chat_watched(self.EP, [], json_mode=True),
+                         ("{}", None))
+        body = json.loads(self.calls[0]["content"].decode("utf-8"))
+        self.assertEqual(body["response_format"], {"type": "json_object"})
+
+    def test_watch_stops_and_closes_the_request(self):
+        lines = [_sse(p) for p in ("x", "y", "z")] + [_sse("never")] * 500
+        self._patch([{"lines": lines}])
+        seen = []
+
+        def watch(text):
+            seen.append(text)
+            return "cycle x3" if text.endswith("xyz") else None
+
+        with self.assertRaises(llm.LLMLoopError) as cm:
+            llm.chat_watched(self.EP, [], watch=watch)
+        self.assertEqual(str(cm.exception), "cycle x3")
+        self.assertEqual(cm.exception.tail, "xyz")
+        self.assertEqual(seen, ["x", "xy", "xyz"])
+        self.assertEqual(self.responses[0].served, 3,
+                         "abandoned at the stop, not drained")
+        self.assertEqual(self.closed, 1,
+                         "closing the response is what cancels generation")
+        self.assertEqual(len(self.calls), 1,
+                         "a stopped request is never replayed")
+
+    def test_retried_only_before_the_first_piece(self):
+        self._patch([httpx.ConnectError("down"),
+                     {"lines": [_sse("a"), "data: [DONE]"]}])
+        self.assertEqual(llm.chat_watched(self.EP, [], attempts=4),
+                         ("a", None))
+        self.assertEqual(len(self.calls), 2)
+
+    def test_transport_error_after_a_piece_is_final(self):
+        self._patch([{"lines": [_sse("a"), _sse("b")],
+                     "raise": httpx.ReadTimeout("slow"), "after": 1}])
+        with self.assertRaises(llm.LLMError) as cm:
+            llm.chat_watched(self.EP, [], attempts=4)
+        self.assertIn("mid-stream", str(cm.exception))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_rejection_raises_at_once_with_its_status(self):
+        self._patch([{"status": 400, "lines": []}])
+        with self.assertRaises(llm.LLMError) as cm:
+            llm.chat_watched(self.EP, [])
+        self.assertEqual(cm.exception.status, 400)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_429_is_retried(self):
+        self._patch([{"status": 429, "lines": []},
+                     {"lines": [_sse("a"), "data: [DONE]"]}])
+        self.assertEqual(llm.chat_watched(self.EP, []), ("a", None))
+        self.assertEqual(len(self.calls), 2)
+
+    def test_exhaustion_raises_the_last_error(self):
+        self._patch([{"status": 503, "lines": []}])
+        with self.assertRaises(llm.LLMError) as cm:
+            llm.chat_watched(self.EP, [], attempts=3)
+        self.assertEqual(cm.exception.status, 503)
+        self.assertEqual(len(self.calls), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
 

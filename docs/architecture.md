@@ -359,7 +359,12 @@ final answer = raw answer + appendix block (links to official PDFs only)
   could not mathematically fit a 5-candidate enumeration (~140–173 chars
   per verdict item, five ≈ 730+): the clamp slammed shut mid-list and
   shipped picks contradicting the lost verdicts, live 2026-10-20. At the
-  cap the grammar closes the string and the JSON still parses; `len ==`
+  cap the grammar closes the string and the JSON still parses — while
+  the model cooperates: a LOOPING model at the cap makes llama-server drop
+  the constraint (measured on a live replay of example 06: raw line breaks
+  inside the string from the 75th second to the token cap), which is why
+  the select call is watched while it streams (the loop-guard paragraph
+  below); `len ==`
   the cap is greppable in audit as `reasoning_truncated`. This pinned
   llama.cpp parser refuses GBNF repeats over 1000 (700 OK, 1001 FAIL,
   bisected max accepted 1000, live 2026-10-20), so the cap is emitted as
@@ -390,10 +395,11 @@ final answer = raw answer + appendix block (links to official PDFs only)
   true-duplicate collapse keys on (title, audience) — merging nothing in
   the current register, armed for future same-audience refreshes — and
   the appendix marks pediatric picks «, дети» (resolve_picks carries
-  `age` on the pick). The surviving degeneration is caught post-hoc by
-  the thinking-loop watchdog family (2026-10-21):
-  `_select_reasoning_loop` reuses `loopguard.LoopGuard` on the parsed
-  reasoning (verbatim tail-spins) and adds a number-blind item-block
+  `age` on the pick). The surviving degeneration is caught by the
+  thinking-loop watchdog family (2026-10-21; post-hoc then, LIVE since
+  2026-12-02): `_select_reasoning_loop` reuses `loopguard.LoopGuard` on
+  the parsed reasoning (verbatim tail-spins) and adds a number-blind
+  item-block
   cycle check — the same bodies under «1.», «2.»… break LoopGuard's
   back-to-back check, and the live shapes were a plain echo (same item
   x5), a cap-clamped truncated echo, and a full cyclic re-enumeration
@@ -402,7 +408,28 @@ final answer = raw answer + appendix block (links to official PDFs only)
   discarded; 3 blocks, not 2 — an honest terse double-pick repeats one
   body twice). A looped reasoning judged nothing: its picks are dropped
   (`labeler_select_loop` audit row, no retry), the title guard is the
-  deterministic net.
+  deterministic net. LIVE (owner decision 2026-12-02, «fail fast»): the
+  select call streams (`llm.chat_watched`) and `_select_watch` judges the
+  reasoning string as it arrives; the first sign closes the connection,
+  which makes llama-server cancel generation. Three signs: an item naming
+  a candidate id outside the group (the model invents candidates — with
+  rising ids a drift no repeat check can see; on the dev journal the only
+  sound-looking answer that did it had judged its one real candidate
+  «не подходит» and picked it anyway), the loop check above, and the
+  grammar cap (also counted on the raw stream: once the constraint is
+  gone a stray quote must not blind it). An answer the token cap cut
+  before the object closed counts as a loop. Example 06's one-candidate
+  group — the model invented candidates and ran to the token cap at the
+  117th second — is cut at the 11th. Replayed over the 334 select answers
+  of the dev journal in 7-char pieces: all 52 recorded loops fire (81% of
+  their seconds saved), all 14 «no JSON» answers fire (90%), 3 long
+  answers with a verbatim echo inside their first item — 70–83 s each,
+  shipped before — now count as loops, and no sound answer fires. Before,
+  a degenerate group came back as no JSON, `labeler_select_invalid`
+  stopped the stage and the WHOLE appendix died with it, the other
+  groups' verified picks included; now the cut group costs only itself.
+  The audit row of a stopped stream carries `aborted=true`, the partial
+  `raw` and `dur_s`.
   `frequency_penalty` on the select call was probed live and REJECTED
   (2026-10-21): it did not prevent loops deterministically and degraded
   healthy runs — a hallucinated candidate id at 0.3, medically wrong
