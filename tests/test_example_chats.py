@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-from medassistant import config
+from medassistant import appendix, config
 from medassistant.store import Store
 
 REPO = Path(__file__).resolve().parents[1]
@@ -96,8 +96,13 @@ class TestShippedExamples(unittest.TestCase):
                 for r in ([p for g in a["by_disease"] for p in g["picks"]]
                           + a["filtered_out"]):
                     meta = docs[r["code_version"]]   # every pdf is in the register
-                    self.assertEqual(unquote(r["url"]),
-                                     "/data/pdf/" + meta["file"])
+                    # the link is the one the app writes where the PDF is on
+                    # disk: under the register's file name in a checkout, under
+                    # the short one in an unpacked archive — a shipped chat may
+                    # come from either; the server relinks both when it reads
+                    self.assertIn(unquote(r["url"]), (
+                        "/data/pdf/" + meta["file"],
+                        "/data/pdf/" + appendix.short_pdf_name(r["code_version"])))
                     if corpus:
                         self.assertTrue(
                             (config.CLINREC_DIR / meta["file"]).is_file(),

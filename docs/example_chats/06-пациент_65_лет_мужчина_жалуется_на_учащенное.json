@@ -1,0 +1,88 @@
+{
+ "title": "Пациент 65 лет, мужчина, жалуется на учащённое мочеиспускани",
+ "created_at": "2026/12/03-10:38:55",
+ "updated_at": "2026/12/03-10:44:02",
+ "card_file": null,
+ "messages": [
+  {
+   "role": "user",
+   "content": "Пациент 65 лет, мужчина, жалуется на учащённое мочеиспускание и постоянную жажду. Какие возможные причины следует рассмотреть и какие обследования целесообразны?",
+   "created_at": "2026/12/03-10:39:19",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": null,
+   "appendix": null
+  },
+  {
+   "role": "assistant",
+   "content": "Здравствуйте! Жалобы на учащённое мочеиспускание и постоянную жажду у 65-летнего мужчины могут быть связаны с несколькими причинами, включая:\n\n1.  **Сахарный диабет (СД):** Это одна из самых частых причин таких симптомов у пожилых людей. Недостаточная выработка инсулина или неэффективное использование им инсулина приводит к повышению уровня глюкозы в крови. Избыток глюкозы в крови вызывает осмотическое потяжение воды, что приводит к учащённому мочеиспусканию и полидипсии (постоянной жажде).\n2.  **Затруднённое выведение глюкозы из мочи:** Может быть связано с сахарным диабетом или другими причинами.\n3.  **Нарушение функции почек:** Ослабление функции почек может привести к нарушению способности почек концентрировать мочу, что также вызывает учащённое мочеиспускание и полидипсию.\n4.  **Недостаточная выработка инсулина:** Может быть связана с сахарным диабетом или другими причинами.\n5.  **Нарушение функции почек:** Ослабление функции почек может привести к нарушению способности почек концентрировать мочу, что также вызывает учащённое мочеиспускание и полидипсию.\n6.  **Недостаточная выработка инсулина:** Может быть связана с сахарным диабетом или другими причинами.\n\nДля уточнения причины рекомендуется провести следующие исследования:\n\n1.  **Общий анализ мочи:** Для исключения инфекции и оценки концентрации глюкозы.\n2.  **Общий анализ крови:** Для оценки состояния системы кровообращения и выявления возможных системных заболеваний.\n3.  **Оценка уровня глюкозы в крови:** Определение уровня глюкозы для исклюнения сахарного диабета.\n\nДля точной диагностики необходимо провести соответствующие исследования, включая определение уровня глюкозы в крови.",
+   "created_at": "2026/12/03-10:42:13",
+   "kind": "chat",
+   "drug_map": null,
+   "reasoning": "The user wants me to act as a Russian polyclinic doctor's assistant and provide possible causes for frequent urination and constant thirst in a 65-year-old male patient, along with appropriate investigations.\n\n1.  **Identify the core symptoms:** Frequent urination (polyuria) and constant thirst (polydipsia).\n2.  **Consider the patient's age group:** 65 years old - this increases the likelihood of certain conditions like diabetes mellitus, kidney disease, prostate issues, etc.\n3.  **Brainstorm potential causes based on symptoms and age:**\n    *   **Diabetes Mellitus (DM):** Classic cause of polyuria (osmotic diuresis due to hyperglycemia) and polydipsia (due to dehydration/hyperglycemia). Very common in this age group.\n    *   **Kidney disease (CKD):** Impaired kidney function can lead to fluid retention and electrolyte imbalances, causing thirst. Also, reduced GFR can cause fluid overload.\n    *   **Diabetes Insipidus (DI):** Either central or nephrogenic DI causes inability to concentrate urine -> polyuria -> dehydration -> polydipsia. Less common than DM but possible.\n    *   **Hypercalcemia:** Can impair renal concentrating ability -> polyuria/polydipsia.\n    *   **Medication side effects:** Many medications can cause these symptoms (e.g., diuretics, some antihypertensives). Need to ask about current meds.\n    *   **Dehydration:** Could be due to inadequate fluid intake or excessive fluid loss (though less likely without specific history).\n    *   **Hypercalcemia:** Can impair renal concentrating ability -> polyuria/polydipsia.\n    *   **Medication side effects:** Many medications can cause these symptoms (e.g., diuretics, some antihypertensives). Need to ask about current meds.\n    *   Dehydration: Could be due to inadequate fluid intake or excessive fluid loss (though less likely without specific history).\n\n4.  **Formulate the answer structure:**\n    *   Acknowledge the symptoms and their significance.\n    *   List potential causes, starting with the most common/likely ones for this age group.\n        *   Diabetes Mellitus (DM) - very common cause of these symptoms in older adults.\n        *   Kidney disease (CKD).\n        *   Medication side effects (need to ask about current meds).\n    *   Suggest initial investigations based on the potential causes.\n\n5.  **Select appropriate initial investigations:**\n    *   Blood glucose level (for DM) - crucial first step.\n    *   Serum electrolytes and kidney function tests (BUN, creatinine) - assess kidney function and hydration status.\n    *   Urinalysis - check for glucose, protein, infection.\n\n6.  **Refine the answer:** Ensure it's structured clearly, uses appropriate medical terminology (but avoids jargon where possible), and directly addresses the user's question about potential causes and investigations. Use Russian language as requested.",
+   "appendix": {
+    "status": "ok",
+    "diseases": [
+     "Сахарный диабет"
+    ],
+    "dropped": [],
+    "by_disease": [
+     {
+      "disease": "Сахарный диабет",
+      "audience": "none",
+      "cache_key": "сахарный диабет",
+      "picks": [
+       {
+        "code_version": "290_2",
+        "name": "Сахарный диабет 2 типа у взрослых",
+        "url": "/data/pdf/290_2.pdf",
+        "path": "C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\290_2.pdf",
+        "age": "Взрослые"
+       },
+       {
+        "code_version": "622_5",
+        "name": "Сахарный диабет 2 типа у детей",
+        "url": "/data/pdf/622_5.pdf",
+        "path": "C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\622_5.pdf",
+        "age": "Дети"
+       },
+       {
+        "code_version": "286_3",
+        "name": "Сахарный диабет 1 типа у взрослых",
+        "url": "/data/pdf/286_3.pdf",
+        "path": "C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\286_3.pdf",
+        "age": "Взрослые"
+       }
+      ],
+      "auto_pick": false,
+      "cached": false
+     }
+    ],
+    "notes": [],
+    "appendix_text": "Клинические рекомендации Минздрава России (для проверки):\n— «Сахарный диабет 2 типа у взрослых» (290_2): C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\290_2.pdf\n— «Сахарный диабет 2 типа у детей» (622_5, дети): C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\622_5.pdf\n— «Сахарный диабет 1 типа у взрослых» (286_3): C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\286_3.pdf",
+    "filtered_out": [
+     {
+      "code_version": "287_3",
+      "name": "Сахарный диабет 1 типа у детей",
+      "url": "/data/pdf/287_3.pdf",
+      "path": "C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\287_3.pdf",
+      "age": "Дети",
+      "disease": "Сахарный диабет",
+      "cache_key": "сахарный диабет",
+      "audience": "none"
+     },
+     {
+      "code_version": "998_1",
+      "name": "Токсические и метаболические поражения нервной системы",
+      "url": "/data/pdf/998_1.pdf",
+      "path": "C:\\Users\\Malay\\Downloads\\med_assistant\\data\\clinrec_minzdrav\\998_1.pdf",
+      "age": "Взрослые",
+      "disease": "Сахарный диабет",
+      "cache_key": "сахарный диабет",
+      "audience": "none"
+     }
+    ]
+   }
+  }
+ ]
+}
